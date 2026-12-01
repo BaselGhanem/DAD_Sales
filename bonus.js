@@ -28,7 +28,7 @@
 
  function cells(total){
   return `<td data-label="Net Units">${quantity(total.units)}</td>
-   <td data-label="Bonus Units">${quantity(total.bonus)}<small class="bonus-mobile-rate">${percent(total)}</small></td>
+   <td data-label="Bonus Units">${quantity(total.bonus)}</td>
    <td class="bonus-rate" data-label="Bonus %">${percent(total)}</td>`;
  }
 
