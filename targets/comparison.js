@@ -22,8 +22,9 @@ function tableRow({label, sales, target, achievement: ach}) {
 
 function setOptions(select, values, label) {
   const current = select.value;
-  select.replaceChildren(new Option(label, ``), ...values.map(value => new Option(value, value)));
-  if (values.includes(current)) select.value = current;
+  const options = [...new Set([...values, ...(current ? [current] : [])])];
+  select.replaceChildren(new Option(label, ``), ...options.map(value => new Option(value, value)));
+  if (current) select.value = current;
 }
 
 function setup({entries, uploaded, lastMonth}) {
@@ -33,13 +34,9 @@ function setup({entries, uploaded, lastMonth}) {
   for (const select of [from, to]) months.forEach((month, index) => select.add(new Option(month, index)));
   const distinct = values => [...new Set(values)].sort((a,b) => a.localeCompare(b));
 
-  function render(resetFilters = false) {
+  function render() {
     const start = Number(from.value), end = Number(to.value);
     for (const option of to.options) option.disabled = Number(option.value) < start;
-    if (resetFilters) {
-      item.value = ``;
-      area.value = ``;
-    }
     const period = entries.filter(entry => entry.index >= start && entry.index <= end);
     setOptions(item, distinct(period.filter(row => !area.value || area.value === row.area).map(row => row.item)), `All items`);
     setOptions(area, distinct(period.filter(row => !item.value || item.value === row.item).map(row => row.area)), `All areas`);
@@ -64,9 +61,9 @@ function setup({entries, uploaded, lastMonth}) {
   };
   from.onchange = () => {
     if (Number(to.value) < Number(from.value)) to.value = from.value;
-    render(true);
+    render();
   };
-  to.onchange = () => render(true);
+  to.onchange = () => render();
   item.onchange = area.onchange = () => render();
   from.value = 0;
   to.value = lastMonth < 0 ? 11 : lastMonth;

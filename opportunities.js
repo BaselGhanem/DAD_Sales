@@ -32,19 +32,19 @@ window.SalesOpportunities={init({rows,ownRows,latest,years,chronicComparison=fal
  for(const value of owned)item.add(new Option(value,value));
  const itemOptions=$(`oppItemOptions`);
  for(const value of [``,...owned]){const label=document.createElement(`label`),box=document.createElement(`input`);box.type=`checkbox`;box.value=value;box.checked=!value;box.onchange=()=>{if(!value)selectedItems.clear();else if(box.checked)selectedItems.add(value);else selectedItems.delete(value);render()};const title=value||`All my items`;label.dataset.search=title.toLocaleLowerCase();label.append(box,document.createTextNode(title));itemOptions.append(label)}
- $(`oppItemSearch`).oninput=e=>{for(const label of itemOptions.children)label.hidden=!label.dataset.search.includes(e.target.value.toLocaleLowerCase())||(!!label.querySelector(`input`).value&&!allowedItems.has(label.querySelector(`input`).value))};
+ $(`oppItemSearch`).oninput=e=>{for(const label of itemOptions.children)label.hidden=!label.dataset.search.includes(e.target.value.toLocaleLowerCase())||(!!label.querySelector(`input`).value&&!allowedItems.has(label.querySelector(`input`).value)&&!selectedItems.has(label.querySelector(`input`).value))};
 
  from.value=`${latest.slice(0,4)}-01-01`;to.value=latest;
 
  function picker(prefix,values,selected,allLabel){
   const host=$(`${prefix}Options`),search=$(`${prefix}Search`);host.replaceChildren();
   $(`${prefix}Title`).textContent=selected.size===1?[...selected][0]:selected.size?`${selected.size} selected`:allLabel;
-  for(const value of values){const label=document.createElement(`label`),box=document.createElement(`input`);box.type=`checkbox`;box.value=value;box.checked=selected.has(value);label.dataset.search=value.toLocaleLowerCase();label.hidden=!label.dataset.search.includes(search.value.toLocaleLowerCase());box.onchange=()=>{box.checked?selected.add(value):selected.delete(value);render();for(const input of host.querySelectorAll(`input`))if(input.value===value)input.focus({preventScroll:true})};label.append(box,document.createTextNode(value));host.append(label)}
-  if(!values.length)host.textContent=`No options available.`;
+  for(const value of [...new Set([...values,...selected])].sort((a,b)=>a.localeCompare(b))){const label=document.createElement(`label`),box=document.createElement(`input`);box.type=`checkbox`;box.value=value;box.checked=selected.has(value);label.dataset.search=value.toLocaleLowerCase();label.hidden=!label.dataset.search.includes(search.value.toLocaleLowerCase());box.onchange=()=>{box.checked?selected.add(value):selected.delete(value);render();for(const input of host.querySelectorAll(`input`))if(input.value===value)input.focus({preventScroll:true})};label.append(box,document.createTextNode(value));host.append(label)}
+  if(!host.children.length)host.textContent=`No options available.`;
   search.oninput=()=>{for(const label of host.children)label.hidden=!label.dataset.search.includes(search.value.toLocaleLowerCase())};
  }
  const options=$(`oppAreas`);for(const value of allAreas){const label=document.createElement(`label`),box=document.createElement(`input`);box.type=`checkbox`;box.onchange=()=>{box.checked?areas.add(value):areas.delete(value);render()};label.append(box,document.createTextNode(value));label.dataset.search=value;options.append(label)}
- $(`oppAreaSearch`).oninput=e=>{const territory=territoryScope(countryScope(),selectedTeams,selectedReps);for(const label of options.children)label.hidden=!territory.areas.has(label.dataset.search)||!label.dataset.search.includes(e.target.value)};
+ $(`oppAreaSearch`).oninput=e=>{const territory=territoryScope(countryScope(),selectedTeams,selectedReps);for(const label of options.children)label.hidden=(!territory.areas.has(label.dataset.search)&&!areas.has(label.dataset.search))||!label.dataset.search.includes(e.target.value)};
  function table(){const pages=Math.max(1,Math.ceil(current.length/25));page=Math.min(page,pages);$(`oppRows`).innerHTML=current.slice((page-1)*25,page*25).map(c=>{const values=priorityMode?[c.name,[...c.areas].join(`, `),c.last?c.last.split(`-`).reverse().join(`/`):`—`,n(c.companyNet),c.missing.join(`, `)]:[c.name,[...c.areas].join(`, `),c.last?c.last.split(`-`).reverse().join(`/`):`—`,n(c.otherValue),n([...c.otherItems.values()].filter(v=>v>0).length)];const labels=priorityMode?[`Customer`,`Area`,lastPurchaseLabel,netPurchasesLabel,`Your items to follow up`]:[`Customer`,`Area`,`Last purchase of other items`,`Net purchases of other items`,`Other items purchased`];return `<tr>${values.map((v,i)=>`<td data-label="${labels[i]}">${i===0?`<button type="button" class="customer-link" data-profile-customer="${escape(c.customer)}">${escape(v)}</button>`:escape(v)}</td>`).join(``)}</tr>`}).join(``);$(`oppPage`).textContent=`${page} / ${pages}`;$(`oppPrev`).disabled=page<=1;$(`oppNext`).disabled=page>=pages}
  const portfolio=()=>ownRows.filter(row=>row.month.slice(0,4)>=from.value.slice(0,4)&&row.month.slice(0,4)<=to.value.slice(0,4));
  const countryScope=()=>portfolio().filter(r=>(!selectedUnits.size||selectedUnits.has(r.businessUnit))&&(!selectedSupervisors.size||selectedSupervisors.has(r.supervisor)));
@@ -53,21 +53,20 @@ window.SalesOpportunities={init({rows,ownRows,latest,years,chronicComparison=fal
   $(`oppMonth`).textContent=SalesYears.monthLabel(year,latest,years);
   $(`oppYear`).textContent=year===latest.slice(0,4)?`Year to date`:`Full year`;
  for(const [id,mode] of [[`oppMonth`,`month`],[`oppYear`,`year`]]){$(id).classList.toggle(`active`,periodMode===mode);$(id).setAttribute(`aria-pressed`,`${periodMode===mode}`)}
- if($(`oppUnitPicker`)){const ownRows=portfolio();for(const value of [...selectedSupervisors])if(!ownRows.some(r=>(!selectedUnits.size||selectedUnits.has(r.businessUnit))&&r.supervisor===value))selectedSupervisors.delete(value);picker(`oppUnit`,[...new Set(ownRows.map(r=>r.businessUnit))].sort(),selectedUnits,`All business units`);picker(`oppSupervisor`,[...new Set(ownRows.filter(r=>!selectedUnits.size||selectedUnits.has(r.businessUnit)).map(r=>r.supervisor))].sort(),selectedSupervisors,`All supervisors`);}
- const hierarchyRows=countryScope();for(const value of [...selectedTeams])if(!hierarchyRows.some(r=>r.team===value))selectedTeams.delete(value);
+ if($(`oppUnitPicker`)){const ownRows=portfolio();picker(`oppUnit`,[...new Set(ownRows.map(r=>r.businessUnit))].sort(),selectedUnits,`All business units`);picker(`oppSupervisor`,[...new Set(ownRows.filter(r=>!selectedUnits.size||selectedUnits.has(r.businessUnit)).map(r=>r.supervisor))].sort(),selectedSupervisors,`All supervisors`);}
+ const hierarchyRows=countryScope();
  const availableReps=new Set(hierarchyRows.filter(r=>!selectedTeams.size||selectedTeams.has(r.team)).map(r=>r.rep));
- for(const value of [...selectedReps])if(!availableReps.has(value))selectedReps.delete(value);
  const territory=territoryScope(countryScope(),selectedTeams,selectedReps),scopedOwn=territory.ownRows;
  picker(`oppTeam`,[...new Set(hierarchyRows.filter(r=>!selectedReps.size||selectedReps.has(r.rep)).map(r=>r.team))].sort(),selectedTeams,`All teams`);
  picker(`oppRep`,[...availableReps].sort((a,b)=>a.localeCompare(b)),selectedReps,`All representatives`);
- for(const area of [...areas])if(!territory.areas.has(area))areas.delete(area);
- for(const label of options.children){label.hidden=!territory.areas.has(label.dataset.search)||!label.dataset.search.includes($(`oppAreaSearch`).value);label.querySelector(`input`).checked=areas.has(label.dataset.search)}
- const selectedGroup=group.value;group.replaceChildren(new Option(`All groups`,``));for(const value of [...new Set(scopedOwn.map(r=>r.group))].sort())group.add(new Option(value,value));if([...group.options].some(option=>option.value===selectedGroup))group.value=selectedGroup;
+ for(const label of options.children){label.hidden=(!territory.areas.has(label.dataset.search)&&!areas.has(label.dataset.search))||!label.dataset.search.includes($(`oppAreaSearch`).value);label.querySelector(`input`).checked=areas.has(label.dataset.search)}
+ const selectedGroup=group.value;group.replaceChildren(new Option(`All groups`,``));for(const value of [...new Set([...scopedOwn.map(r=>r.group),...(selectedGroup?[selectedGroup]:[])])].sort())group.add(new Option(value,value));if([...group.options].some(option=>option.value===selectedGroup))group.value=selectedGroup;
  const scopeItems=group.value?territory.items.filter(value=>scopedOwn.some(r=>r.item===value&&r.group===group.value)):territory.items;
  allowedItems=new Set(scopeItems);
  const companyScope=rows.filter(r=>territory.areas.has(r.area));
- for(const value of [...selectedItems])if(!scopeItems.includes(value))selectedItems.delete(value);
- const profileItems=new Set(selectedItems.size?selectedItems:scopeItems);
+ // A conflicting selection must yield no matches, never silently broaden the scope.
+ const effectiveItems=selectedItems.size?scopeItems.filter(value=>selectedItems.has(value)):scopeItems;
+ const profileItems=new Set(effectiveItems);
  const profileGroup=group.value,profileAreas=new Set(areas);
  const profilePortfolio=new Set(scopedOwn.map(row=>JSON.stringify([row.rep,row.team,row.area,row.item])));
  profileContext={
@@ -78,10 +77,10 @@ window.SalesOpportunities={init({rows,ownRows,latest,years,chronicComparison=fal
   otherExclusion:priorityMode?undefined:profileItems
  };
  const allowed=new Set(scopeItems);
- for(const label of itemOptions.children){const radio=label.querySelector(`input`);label.hidden=!!radio.value&&!allowed.has(radio.value)||!label.dataset.search.includes($(`oppItemSearch`).value.toLocaleLowerCase())}
+ for(const label of itemOptions.children){const radio=label.querySelector(`input`);label.hidden=!!radio.value&&!allowed.has(radio.value)&&!selectedItems.has(radio.value)||!label.dataset.search.includes($(`oppItemSearch`).value.toLocaleLowerCase())}
  const low=minValue.value===``?0:Number(minValue.value),high=maxValue.value===``?Infinity:Number(maxValue.value);
  if(low>high){$(`oppStatus`).textContent=`Minimum purchases cannot exceed maximum purchases.`;return}
- current=scopeItems.length?(priorityMode?priorities:compute)(companyScope,territory.items,selectedItems.size?[...selectedItems]:scopeItems,areas,from.value,to.value):[];
+ current=effectiveItems.length?(priorityMode?priorities:compute)(companyScope,territory.items,effectiveItems,areas,from.value,to.value):[];
  const search=query.value.trim().toLocaleLowerCase();
  current=current.filter(c=>{const value=priorityMode?c.companyNet:c.otherValue;return (!search||c.name.toLocaleLowerCase().includes(search)||c.customer.toLocaleLowerCase().includes(search))&&value>=low&&value<=high&&(!priorityMode||c.missing.length>=Math.max(1,Number(minMissing.value)||1))});
  $(`oppMissingField`).hidden=!priorityMode;$(`oppValueFilterHint`).textContent=priorityMode?`Purchase value: net ${purchaseScope} purchases`:`Purchase value: net purchases of other items`;
