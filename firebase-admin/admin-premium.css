@@ -1,3 +1,4 @@
+@import url("../typography.css?v=20261202");
 :root{color-scheme:light;--teal:#099999;--ink:#102f3b;--muted:#647d87;--edge:#dbe7e9;--paper:#fff}
 html{min-height:100%;background:#eef5f5}body{min-height:100vh;background:radial-gradient(ellipse at 10% 0%,#d9eeee 0,transparent 37%),radial-gradient(ellipse at 90% 5%,#e2e9f3 0,transparent 38%),#f0f5f6;color:var(--ink);letter-spacing:.005em}
 main{max-width:1160px;margin:36px auto;padding:0 24px 30px}
