@@ -30,4 +30,4 @@ assertIdentity();const lastProfile=await identity(options);stats.profileRequests
 const rows=[],opportunityRows=[];for(const group of daily)for(const r of group){const item=Object.fromEntries(COLS.slice(1).map((key,i)=>[key,r[i+1]]));if(id.profile.role===`rep`)delete item.bonus;if(r[0]&1)rows.push(item);if(r[0]&2)opportunityRows.push(item)}
 if(rows.length!==m.ownRows||opportunityRows.length!==m.comparisonRows)throw Error(`Dataset row count does not match manifest.`);
 if(trustedCache&&stats.cacheAvailable){try{await replaceLocal(namespace,entries);stats.cacheSaved=true}catch{stats.cacheAvailable=false}}
-return {rows,opportunityRows,earliest:m.earliest,latest:m.latest,year,revision:m.revision,stats}}
+return {rows,opportunityRows,hierarchy:m.hierarchy??null,earliest:m.earliest,latest:m.latest,year,revision:m.revision,stats}}
