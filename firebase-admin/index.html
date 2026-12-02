@@ -17,6 +17,7 @@
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {safeReturn, adminLogout, protectBackNavigation} from "./admin-session.js?v=2";
 import {getFirestore,doc,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32";
@@ -69,9 +70,11 @@ function render(p){
  text("summary",`${p.unchanged} unchanged days · ${p.writes} estimated document writes (including manifest if changed) · Net value ${p.totalValue.toLocaleString("en-US",{maximumFractionDigits:3})} · Net units ${fmt(p.totalUnits)}`);
  $("days").replaceChildren();for(const c of p.changes){const tr=document.createElement("tr");for(const v of [c.date,c.kind,fmt(c.entry?.rows??0),fmt(c.entry?.bytes??0)]){const td=document.createElement("td");td.textContent=v;tr.append(td)}$("days").append(tr)}
 }
+protectBackNavigation();
 await setPersistence(auth,browserSessionPersistence);
 onAuthStateChanged(auth,async user=>{
  if(user&&user.uid!==ADMIN){await signOut(auth);status(`Access denied. Use the designated administrator account.`,true);return}
+ if(user?.uid===ADMIN){const next=safeReturn();if(next){location.replace(new URL(next,location.href).href);return}}
  $("login").hidden=!!user;$("admin").hidden=true;$("admin-home").hidden=!user;if(!user){clearPlan();$("file").value="";$("password").value=""}
  status(user?`Administrator authenticated. Select a module.`:`Sign in with the administrator account created in Firebase.`);controls();
 });
@@ -79,8 +82,8 @@ $("loginForm").addEventListener("submit",async e=>{e.preventDefault();busy=true;
 const showUpload=()=>{if(!authorized())return;$("admin-home").hidden=true;$("admin").hidden=false;status(`Select a workbook to analyze.`);};
 $("open-upload").addEventListener("click",showUpload);
 $("back-home").addEventListener("click",()=>{if(busy)return;clearPlan();$("admin").hidden=true;$("admin-home").hidden=false;status(`Select a module.`)});
-$("logout").addEventListener("click",async()=>{clearPlan();await signOut(auth)});
-$("home-logout").addEventListener("click",async()=>{if(busy)return;clearPlan();await signOut(auth)});
+$("logout").addEventListener("click",async()=>{if(busy)return;clearPlan();try{await adminLogout(auth)}catch(e){status(e.message,true)}});
+$("home-logout").addEventListener("click",async()=>{if(busy)return;clearPlan();try{await adminLogout(auth)}catch(e){status(e.message,true)}});
 $("file").addEventListener("change",()=>{clearPlan();status(`File selected. Click Analyze file.`)});
 $("preview").addEventListener("click",async()=>{
  clearPlan();busy=true;controls();
