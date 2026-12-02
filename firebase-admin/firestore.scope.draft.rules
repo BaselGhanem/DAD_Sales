@@ -1,0 +1,82 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function isAdmin() {
+      return isOwner('BVvTHG5HYHVvhPIOt2lZsAwtgA32');
+    }
+    function profile(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+    function manifest(uid, year) {
+      return get(/databases/$(database)/documents/userData/$(uid)/years/$(year)).data;
+    }
+    function eligible(p, uid, year) {
+      return p.uid == uid
+        && p.active == true
+        && p.credentialsRotated == true
+        && p.credentialsValidAfter is int
+        && request.auth.token.auth_time >= p.credentialsValidAfter
+        && p.scopeVersion is int && p.scopeVersion >= 1
+        && p.salesYears is list && year in p.salesYears;
+    }
+    function approvedManifest(p, m, uid, year) {
+      return eligible(p, uid, year)
+        && m.schema == 1 && m.year == year
+        && m.accessScope is map
+        && m.accessScope.version == p.scopeVersion
+        && m.accessScope.uid == p.uid
+        && m.accessScope.id == p.id
+        && m.accessScope.name == p.name
+        && m.accessScope.role == p.role
+        && m.accessScope.team == p.team
+        && m.accessScope.teams == p.teams;
+    }
+    function approvedChunk(m, c) {
+      return c.schema == 1
+        && c.date is string && c.date in m.days
+        && c.hash == m.days[c.date].hash
+        && c.index is int && c.index >= 0
+        && c.index < m.days[c.date].chunks;
+    }
+    function chunkAllowed(uid, year, c) {
+      let p = profile(uid);
+      let m = manifest(uid, year);
+      return approvedManifest(p, m, uid, year) && approvedChunk(m, c);
+    }
+
+    match /loginDirectory/{documentId} {
+      allow get: if documentId == 'accounts' || isAdmin();
+      allow list, write: if isAdmin();
+    }
+    match /users/{uid} {
+      allow get: if isAdmin() || isOwner(uid);
+      allow list, write: if isAdmin();
+    }
+    match /userData/{uid}/years/{year} {
+      allow get: if isAdmin() || (isOwner(uid) && approvedManifest(profile(uid), resource.data, uid, year));
+      allow list, write: if isAdmin();
+      match /chunks/{chunkId} {
+        allow get: if isAdmin() || (isOwner(uid) && chunkAllowed(uid, year, resource.data));
+        allow list, write: if isAdmin();
+      }
+    }
+    match /system/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    match /masterData/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    match /archives/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    match /auditLogs/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
