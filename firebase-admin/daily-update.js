@@ -1,6 +1,7 @@
 import {collection,doc,getDocsFromServer,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {accessScope,scopeKey,matchesAccessScope,employeeReady,allowedYears} from "./scope.js?v=1";
 
+import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=1";
 const COLS=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
 const ROLES=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
 const encoder=new TextEncoder(),CHUNK=300000;
@@ -46,6 +47,7 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status}){
  if(rs.exists()&&(rs.data().schema!==1||rs.data().year!==y))fail("Unknown distribution format.");
  const profiles=ps.docs.map(validate).sort((a,b)=>a.id.localeCompare(b.id));
  if(!profiles.length||profiles.length>200)fail("Unexpected employee count; review before publishing.");
+ const hierarchyIndex=buildHierarchyIndex(profiles);
  const daily=[...parsed.map.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([date,rows])=>({date,rows:rows.slice().sort().map(v=>JSON.parse(v))}));
  const all=daily.flatMap(d=>d.rows);
  if(all.length!==p.rows||!daily.length)fail("Workbook row count mismatch.");
@@ -84,8 +86,9 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status}){
   }
   const removed=Object.keys(old?.days||{}).filter(d=>!Object.hasOwn(days,d)).length;
   removedDays+=removed;userChunks+=changedChunks;ownRows+=ownCount;comparisonRows+=compareCount;
-  const changed=!old||old.sourceRevision!==sourceRevision||!matchesAccessScope(old,u)||!sameDays(old.days,days)||old.ownRows!==ownCount||old.comparisonRows!==compareCount||old.earliest!==daily[0].date||old.latest!==daily.at(-1).date;
-  users.push({u,key:guard(u),oldRevision:rev(oldSnap),changed,days,ownCount,compareCount,changedChunks,removed});
+  const hierarchy=hierarchyFor(u,hierarchyIndex);
+  const changed=!old||!sameHierarchy(old.hierarchy,hierarchy)||old.sourceRevision!==sourceRevision||!matchesAccessScope(old,u)||!sameDays(old.days,days)||old.ownRows!==ownCount||old.comparisonRows!==compareCount||old.earliest!==daily[0].date||old.latest!==daily.at(-1).date;
+  users.push({u,hierarchy,key:guard(u),oldRevision:rev(oldSnap),changed,days,ownCount,compareCount,changedChunks,removed});
   status("Preparing permission-scoped datasets: "+(k+1)+"/"+profiles.length);
  }
  const changedUsers=users.filter(x=>x.changed).length;
@@ -137,7 +140,7 @@ export async function publishDaily({db,plan:p,assertAdmin,status}){
   }
   if(m.changes.length)tx.set(master(db,y),{schema:1,columns:COLS,revision:p.sourceRevision,year:y,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:m.sourceBytes,publishedAt:serverTimestamp()});
   const dates=Object.keys(m.days).sort();
-  for(const x of p.users)if(x.changed)tx.set(manifest(db,x.u.uid,y),{schema:1,columns:["scopeFlag",...COLS],year:y,revision,sourceRevision:p.sourceRevision,scope:scopeKey(x.u),accessScope:accessScope(x.u),days:x.days,earliest:dates[0],latest:dates.at(-1),ownRows:x.ownCount,comparisonRows:x.compareCount,publishedAt:serverTimestamp()});
+  for(const x of p.users)if(x.changed)tx.set(manifest(db,x.u.uid,y),{schema:1,columns:["scopeFlag",...COLS],year:y,revision,sourceRevision:p.sourceRevision,scope:scopeKey(x.u),accessScope:accessScope(x.u),hierarchy:x.hierarchy,days:x.days,earliest:dates[0],latest:dates.at(-1),ownRows:x.ownCount,comparisonRows:x.compareCount,publishedAt:serverTimestamp()});
   if(p.needsRelease)tx.set(release(db,y),{schema:1,year:y,revision,sourceRevision:p.sourceRevision,accounts:p.users.length,changedChunks:p.userChunks,masterChangedChunks:p.masterChunks,estimatedWrites:p.writes,publishedAt:serverTimestamp()});
  });
  return {writes:p.writes,verified:done};
