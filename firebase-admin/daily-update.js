@@ -91,7 +91,7 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status}){
  const changedUsers=users.filter(x=>x.changed).length;
  const needsRelease=!!p.changes.length||changedUsers>0||!rs.exists()||rs.data().sourceRevision!==sourceRevision||rs.data().accounts!==profiles.length;
  const writes=parts.length+Number(p.changes.length>0)+changedUsers+Number(needsRelease);
- const reads=parts.length+profiles.length*3+6;
+ const reads=parts.length+profiles.length*4+6;
  const byteEstimate=encoder.encode(JSON.stringify({days:p.days,users:users.filter(x=>x.changed).map(x=>({days:x.days,scope:accessScope(x.u)}))})).length;
  if(byteEstimate>4500000)fail("Manifest transaction too large. Use quota-aware maintenance.");
  return {year:y,masterPlan:p,sourceRevision,oldRelease:rev(rs),users,parts,writes,reads,changedUsers,userChunks,masterChunks:parts.length-userChunks,needsRelease,ownRows,comparisonRows,removedDays,activeUnapproved,active:profiles.filter(x=>x.active).length,bytes:parts.reduce((a,c)=>a+c.part.length,0)};
