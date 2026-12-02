@@ -18,7 +18,7 @@
         const meta = chart.getDatasetMeta(datasetIndex);
         const dense = !horizontal && dataset.data.length > 12;
         const mobile = width < 500;
-        ctx.font = `700 ${dense ? (mobile ? 13 : 14) : mobile ? 14 : 16}px Segoe UI, Almarai, Arial, sans-serif`;
+        ctx.font = `700 ${dense ? (mobile ? 13 : 14) : mobile ? 14 : 16}px Almarai, Cairo, Arial, sans-serif`;
         ctx.fillStyle = dataset.valueLabelColor ?? `#123b55`;
         ctx.strokeStyle = `rgba(255,255,255,0.96)`;
         ctx.lineWidth = 3;
