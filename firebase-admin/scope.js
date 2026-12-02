@@ -1,0 +1,8 @@
+export function scopeVersion(p){const n=p.scopeVersion??1;if(!Number.isSafeInteger(n)||n<1)throw Error(`Invalid scope version.`);return n}
+export function accessScope(p){if(typeof p.uid!==`string`||typeof p.id!==`string`||typeof p.name!==`string`||typeof p.role!==`string`||typeof p.team!==`string`||!Array.isArray(p.teams)||p.teams.some(t=>typeof t!==`string`))throw Error(`Invalid scope profile.`);return {version:scopeVersion(p),uid:p.uid,id:p.id,name:p.name,role:p.role,team:p.team,teams:[...p.teams]}}
+export function scopeKey(p){const s=accessScope(p);return JSON.stringify([s.uid,s.id,s.name,s.role,s.team,s.teams,s.version])}
+export function legacyScopeKey(p){return JSON.stringify([p.uid,p.id,p.name,p.role,p.team,p.teams,p.active])}
+export function matchesAccessScope(m,p){try{const a=accessScope(p),s=m.accessScope;return !!s&&s.version===a.version&&s.uid===a.uid&&s.id===a.id&&s.name===a.name&&s.role===a.role&&s.team===a.team&&JSON.stringify(s.teams)===JSON.stringify(a.teams)&&m.scope===scopeKey(p)}catch{return false}}
+export function allowedYears(p){if(!Array.isArray(p.salesYears)||p.salesYears.some(y=>typeof y!==`string`||!/^\d{4}$/.test(y)))throw Error(`Approved sales years missing or invalid.`);return [...new Set(p.salesYears)].sort().reverse()}
+export function employeeReady(p){return p.active===true&&p.credentialsRotated===true&&Number.isSafeInteger(p.scopeVersion)&&p.scopeVersion>=1}
+export function checkScope(m,p,adminPreview=false){return matchesAccessScope(m,p)||(adminPreview===true&&!m.accessScope&&m.scope===legacyScopeKey(p))}
