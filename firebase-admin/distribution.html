@@ -1,0 +1,111 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>DAD Sales | Distribution</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7f8;color:#183343;font:14px "Segoe UI",Arial,sans-serif}main{max-width:1100px;margin:32px auto;padding:0 18px}h1{font-size:25px;margin:0}h2{font-size:18px;margin:0 0 16px}.muted,small{color:#647984}header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}.panel{background:#fff;border:1px solid #dbe5e9;border-radius:16px;padding:24px;margin:14px 0}label{display:block;font-weight:600;margin:12px 0 6px}input,select{width:100%;padding:12px;border:1px solid #c9d8dc;border-radius:8px;font:inherit}button,a.button{border:0;border-radius:8px;padding:12px 18px;background:#099999;color:white;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#e5edef!important;color:#183343!important}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}.metric{background:#f4f8f8;border-radius:12px;padding:14px}.metric strong{display:block;font-size:22px;color:#087f7f;margin-top:6px}.status{white-space:pre-wrap;overflow-wrap:anywhere;background:#eaf1f3;border-radius:9px;padding:14px;line-height:1.55}.error{background:#fff0ef;color:#9c312c}.warn{background:#fff6e5;color:#73551c;padding:12px;border-radius:9px;line-height:1.5}.tablewrap{max-height:360px;overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:9px;border-bottom:1px solid #e6edef}th{position:sticky;top:0;background:#f1f6f6}[hidden]{display:none!important}progress{width:100%;accent-color:#099999;height:12px}@media(max-width:650px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}header{align-items:flex-start;flex-direction:column}.panel{padding:16px}}
+</style></head><body><main><header><div><h1>DAD Sales <span style="color:#099999">/</span> User Distribution</h1><div class="muted">Permission-scoped datasets · Staging only</div></div><a class="button secondary" href="./">Master Upload</a></header>
+<section id="login" class="panel"><h2>Administrator sign in</h2><form id="form"><label for="email">Admin email</label><input id="email" type="email" autocomplete="username" required><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required><div class="actions"><button id="signin" disabled>Sign in</button></div></form></section>
+<section id="admin" class="panel" hidden><header><h2 style="margin:0">Prepare user datasets</h2><button id="logout" class="secondary">Sign out</button></header><p class="warn">Staging only. All employee profiles must remain inactive. This tool never enables access. Existing public dashboards are unchanged. Run one initial year per quota day unless the actual Firebase usage confirms sufficient headroom.</p><label for="year">Published master sales year</label><select id="year"></select><div class="actions"><button id="analyze" disabled>Analyze distribution</button><button id="publish" disabled>Publish user staging</button></div><div id="results" hidden><div class="metrics" id="metrics"></div><p class="muted" id="summary"></p><div class="tablewrap"><table><thead><tr><th>Account</th><th>Role</th><th>Own rows</th><th>Comparison rows</th><th>Changed chunks</th><th>New KiB</th></tr></thead><tbody id="rows"></tbody></table></div></div></section><progress id="progress" hidden></progress><div id="status" class="status" role="status" aria-live="polite">Connecting to Firebase…</div></main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getAuth,setPersistence,inMemoryPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
+const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32",app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true}),fmt=n=>new Intl.NumberFormat("en-US").format(n);
+const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]),cols=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"],CHUNK=300000;
+let busy=false,plan=null;
+const admin=()=>auth.currentUser?.uid===ADMIN;
+function requireAdmin(){if(!admin())throw Error(`Administrator authentication required.`)}
+function status(s,error=false){$("status").textContent=s;$("status").classList.toggle("error",error)}
+function progress(n,max){$("progress").hidden=false;$("progress").max=max;$("progress").value=n}
+function controls(){$("signin").disabled=busy;$("logout").disabled=busy;$("year").disabled=busy;$("analyze").disabled=busy||!admin()||!$("year").value;$("publish").disabled=busy||!admin()||!plan||!plan.writes}
+function reset(){plan=null;$("results").hidden=true;$("progress").hidden=true;controls()}
+const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+async function transform(bytes,kind){const stream=new Blob([bytes]).stream().pipeThrough(kind==="gzip"?new CompressionStream("gzip"):new DecompressionStream("gzip"));return new Uint8Array(await new Response(stream).arrayBuffer())}
+function join(parts){const size=parts.reduce((s,p)=>s+p.length,0),out=new Uint8Array(size);let offset=0;for(const p of parts){out.set(p,offset);offset+=p.length}return out}
+async function parallel(items,limit,fn){const out=new Array(items.length);let i=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(i<items.length){const j=i++;out[j]=await fn(items[j],j)}}));return out}
+const master=year=>doc(db,"masterData",`staging-${year}`);
+const masterChunk=(year,date,h,i)=>doc(db,"masterData",`staging-${year}`,"chunks",`${date}_${h}_${i}`);
+const manifest=(uid,year)=>doc(db,"userData",uid,"years",year);
+const chunkRef=(uid,year,date,h,i)=>doc(db,"userData",uid,"years",year,"chunks",`${date}_${h}_${i}`);
+const distribution=year=>doc(db,"system",`distribution-${year}`);
+const chronic=row=>/^cardio [1-4]$/.test(row[4].toLowerCase().replace(/\s+/g," "));
+const own=(u,r)=>u.role==="country-manager"||((u.role==="chronic"||u.role==="anti-infective")?u.teams.includes(r[4]):u.role==="supervisor"?!!u.team&&r[4]===u.team:r[0]===u.name);
+const fingerprint=u=>JSON.stringify([u.uid,u.id,u.name,u.role,u.team,u.teams,u.active]);
+function validateUser(s){const u=s.data();if(s.id!==u.uid||u.uid!==`dad-${u.id}`||!u.name||!roles.has(u.role)||!Array.isArray(u.teams)||u.active!==false)throw Error(`Invalid or active profile: ${s.id}. Staging requires inactive profiles.`);return u}
+async function years(){const snap=await getDocsFromServer(collection(db,"masterData"));const list=snap.docs.filter(s=>/^staging-\d{4}$/.test(s.id)&&s.data().schema===1).map(s=>s.id.slice(8)).sort().reverse();$("year").replaceChildren();for(const y of list)$("year").add(new Option(y,y));if(!list.length)throw Error(`No published master sales year found.`)}
+function render(p){$("results").hidden=false;$("metrics").replaceChildren();for(const [label,v] of [["Accounts",p.users.length],["Changed chunks",p.chunks],["Estimated writes",p.writes],["New payload KiB",Math.ceil(p.bytes/1024)]]){const n=document.createElement("div");n.className="metric";const l=document.createElement("small");l.textContent=label;const t=document.createElement("strong");t.textContent=fmt(v);n.append(l,t);$("metrics").append(n)}$("summary").textContent=`Master rows: ${fmt(p.masterRows)} · ${p.year} · ${fmt(p.ownRows)} own-row memberships · ${fmt(p.compareRows)} comparison-row memberships · Approx. ${fmt(p.reads)} document reads for publish verification/transaction (excludes other traffic). Memberships overlap across roles.`;$("rows").replaceChildren();for(const u of p.users){const tr=document.createElement("tr");for(const v of [u.profile.name,u.profile.role,fmt(u.ownCount),fmt(u.compareCount),fmt(u.changes.reduce((s,c)=>s+c.parts.length,0)),fmt(Math.ceil(u.bytes/1024))]){const td=document.createElement("td");td.textContent=v;tr.append(td)}$("rows").append(tr)}}
+await setPersistence(auth,inMemoryPersistence);
+onAuthStateChanged(auth,async u=>{if(u&&u.uid!==ADMIN){await signOut(auth);status(`Access denied.`,true);return}$("login").hidden=!!u;$("admin").hidden=!u;reset();if(u){busy=true;controls();try{await years();status(`Select a year and analyze distribution. No employee access will be enabled.`)}catch(e){status(e.message,true)}finally{busy=false;controls()}}else{$("pw").value="";status(`Sign in with the Firebase administrator account.`);controls()}});
+$("form").addEventListener("submit",async e=>{e.preventDefault();busy=true;controls();try{await signInWithEmailAndPassword(auth,$("email").value.trim(),$("pw").value);if(!admin()){await signOut(auth);throw Error(`Access denied.`)}}catch(e){status(e.code||e.message,true)}finally{$("pw").value="";busy=false;controls()}});
+$("logout").addEventListener("click",()=>signOut(auth));$("year").addEventListener("change",reset);
+$("analyze").addEventListener("click",async()=>{
+ reset();busy=true;controls();
+ try{
+ requireAdmin();if(!window.CompressionStream||!window.DecompressionStream||!crypto.subtle)throw Error(`Current Chrome or Edge required.`);
+ const year=$("year").value;status(`Reading master manifest and user profiles…`);
+ const [ms,us,ds]=await Promise.all([getDocFromServer(master(year)),getDocsFromServer(collection(db,"users")),getDocFromServer(distribution(year))]);
+ if(!ms.exists())throw Error(`Master manifest not found.`);const m=ms.data();
+ if(m.schema!==1||JSON.stringify(m.columns)!==JSON.stringify(cols)||m.year!==year||!m.revision)throw Error(`Invalid master manifest.`);
+ const profiles=us.docs.map(validateUser).sort((a,b)=>a.id.localeCompare(b.id));if(!profiles.length)throw Error(`No employee profiles found.`);
+ const dates=Object.keys(m.days).sort();let done=0;progress(0,dates.length);
+ const daily=await parallel(dates,8,async date=>{
+  const d=m.days[date];if(!Number.isInteger(d.chunks)||d.chunks<1||d.chunks>100)throw Error(`Invalid chunk count: ${date}`);
+  const parts=await parallel(Array.from({length:d.chunks},(_,i)=>i),4,async i=>{const s=await getDocFromServer(masterChunk(year,date,d.hash,i));if(!s.exists())throw Error(`Missing master chunk ${date}/${i}`);const x=s.data();if(x.date!==date||x.index!==i||x.hash!==d.hash)throw Error(`Invalid master chunk metadata.`);return x.payload.toUint8Array()});
+  const raw=await transform(join(parts),"gunzip");if(await hash(raw)!==d.hash)throw Error(`Master hash mismatch: ${date}`);
+  const rows=JSON.parse(dec.decode(raw));if(!Array.isArray(rows)||rows.length!==d.rows||rows.some(r=>!Array.isArray(r)||r.length!==cols.length||r[7]!==date))throw Error(`Master rows invalid: ${date}`);
+  progress(++done,dates.length);if(done%10===0)status(`Verified master days: ${done}/${dates.length}`);return {date,rows};
+ });
+ const all=daily.flatMap(d=>d.rows);if(all.length!==m.rows)throw Error(`Master row count mismatch.`);
+ const prior=await parallel(profiles,8,async u=>{const s=await getDocFromServer(manifest(u.uid,year));return s.exists()?s.data():null});
+ const users=[];let totalChunks=0,bytes=0,ownRows=0,compareRows=0;
+ for(let k=0;k<profiles.length;k++){
+  const u=profiles[k],old=prior[k];if(old&&old.schema!==1)throw Error(`Unknown user manifest schema.`);
+  const owned=all.filter(r=>own(u,r)),areas=new Set(owned.map(r=>r[3])),restrict=u.role==="chronic"||(u.role==="rep"&&owned.some(chronic));
+  const days={},changes=[];let ownCount=0,compareCount=0,userBytes=0;
+  for(const d of daily){
+   const projected=[];
+   for(const r of d.rows){
+    const isOwn=own(u,r),isCompare=(u.role==="country-manager"||areas.has(r[3]))&&(!restrict||chronic(r));
+    if(!isOwn&&!isCompare)continue;
+    if(isOwn)ownCount++;if(isCompare)compareCount++;
+    const row=r.slice();if(u.role==="rep")row[11]=null;projected.push([Number(isOwn)+2*Number(isCompare),...row]);
+   }
+   if(!projected.length)continue;
+   const raw=enc.encode(JSON.stringify(projected)),h=await hash(raw),prev=old?.days?.[d.date];
+   if(prev?.hash===h){days[d.date]=prev;continue}
+   const packed=await transform(raw,"gzip"),parts=[];for(let i=0;i<packed.length;i+=CHUNK)parts.push(packed.slice(i,i+CHUNK));
+   days[d.date]={hash:h,chunks:parts.length,rows:projected.length,bytes:packed.length};changes.push({date:d.date,entry:days[d.date],parts});totalChunks+=parts.length;userBytes+=packed.length;
+  }
+  const changed=!old||old.sourceRevision!==m.revision||old.scope!==fingerprint(u)||JSON.stringify(old.days)!==JSON.stringify(days);
+  users.push({profile:u,oldRevision:old?.revision??null,scope:fingerprint(u),days,changes,changed,ownCount,compareCount,bytes:userBytes,restrict});
+  bytes+=userBytes;ownRows+=ownCount;compareRows+=compareCount;progress(k+1,profiles.length);status(`Prepared account ${k+1}/${profiles.length}…`);
+ }
+ const changedUsers=users.filter(u=>u.changed).length,needsPublish=changedUsers>0||!ds.exists()||ds.data().sourceRevision!==m.revision;
+ plan={year,masterRevision:m.revision,oldDistRevision:ds.exists()?ds.data().revision:null,masterRows:m.rows,earliest:dates[0],latest:dates.at(-1),users,chunks:totalChunks,bytes,ownRows,compareRows,writes:totalChunks+changedUsers+Number(needsPublish),reads:totalChunks+profiles.length*2+2};
+ render(plan);status(plan.writes?`Analysis complete. No user data written. Review quota and results before publishing.`:`Already synchronized. No writes required.`);
+ }catch(e){reset();status(`Analysis failed: ${e.message}`,true)}finally{busy=false;$("progress").hidden=true;controls()}
+});
+$("publish").addEventListener("click",async()=>{
+ if(!plan||busy||!confirm(`Publish ${fmt(plan.writes)} estimated writes to inactive user staging for ${plan.year}? Confirm adequate remaining daily quota in Firebase.`))return;
+ const p=plan;busy=true;controls();
+ try{
+ requireAdmin();if(p.writes>15000)throw Error(`Exceeds the conservative 15,000-write staging threshold. Do not proceed without a quota-aware migration plan.`);
+ const live=await getDocFromServer(master(p.year));if(live.data()?.revision!==p.masterRevision)throw Error(`Master changed. Analyze again.`);
+ const profiles=await getDocsFromServer(collection(db,"users"));const actual=new Map(profiles.docs.map(s=>[s.id,fingerprint(validateUser(s))]));if(actual.size!==p.users.length||p.users.some(u=>actual.get(u.profile.uid)!==u.scope))throw Error(`Profiles changed. Analyze again.`);
+ const todo=[];for(const u of p.users)for(const c of u.changes)for(const [i,part] of c.parts.entries())todo.push({ref:chunkRef(u.profile.uid,p.year,c.date,c.entry.hash,i),date:c.date,hash:c.entry.hash,index:i,part});
+ let done=0;progress(0,Math.max(1,todo.length));let batch=writeBatch(db),count=0,weight=0;
+ const flush=async()=>{if(!count)return;await batch.commit();done+=count;progress(done,Math.max(1,todo.length));status(`Uploaded ${fmt(done)}/${fmt(todo.length)} user chunks…`);batch=writeBatch(db);count=0;weight=0};
+ for(const c of todo){if(count>=250||weight+c.part.length>2000000)await flush();batch.set(c.ref,{schema:1,date:c.date,hash:c.hash,index:c.index,payload:Bytes.fromUint8Array(c.part)});count++;weight+=c.part.length}await flush();
+ done=0;await parallel(todo,12,async c=>{const s=await getDocFromServer(c.ref);if(!s.exists())throw Error(`Missing user chunk.`);const x=s.data();if(x.hash!==c.hash||x.date!==c.date||x.index!==c.index||await hash(x.payload.toUint8Array())!==await hash(c.part))throw Error(`User chunk integrity check failed.`);done++;if(done%100===0){progress(done,Math.max(1,todo.length));status(`Verified ${fmt(done)}/${fmt(todo.length)} user chunks…`)}});
+ const revision=crypto.randomUUID();
+ await runTransaction(db,async tx=>{
+  const ms=await tx.get(master(p.year)),ds=await tx.get(distribution(p.year));
+  if(ms.data()?.revision!==p.masterRevision||(ds.exists()?ds.data().revision:null)!==p.oldDistRevision)throw Error(`Source or distribution changed. Re-analyze.`);
+  const snapshots=await Promise.all(p.users.map(async u=>[await tx.get(doc(db,"users",u.profile.uid)),await tx.get(manifest(u.profile.uid,p.year))]));
+  for(let i=0;i<p.users.length;i++){const u=p.users[i],[profile,old]=snapshots[i];if(!profile.exists()||fingerprint(validateUser(profile))!==u.scope||(old.exists()?old.data().revision:null)!==u.oldRevision)throw Error(`Profile or manifest changed. Re-analyze.`)}
+  for(const u of p.users)if(u.changed)tx.set(manifest(u.profile.uid,p.year),{schema:1,columns:["scopeFlag",...cols],year:p.year,revision,sourceRevision:p.masterRevision,scope:u.scope,days:u.days,earliest:p.earliest,latest:p.latest,ownRows:u.ownCount,comparisonRows:u.compareCount,publishedAt:serverTimestamp()});
+  tx.set(distribution(p.year),{schema:1,year:p.year,revision,sourceRevision:p.masterRevision,accounts:p.users.length,publishedAt:serverTimestamp()});
+ });
+ reset();status(`USER STAGING PUBLISHED\nYear: ${p.year}\nAccounts: ${p.users.length}\nVerified user chunks: ${todo.length}\nEstimated writes: ${p.writes}\nEmployee profiles remain inactive. No live dashboard changed.`);
+ }catch(e){plan=null;status(`Distribution incomplete: ${e.message}\nRe-analyze before retrying. Unreferenced uploaded chunks may remain; employee access is still inactive.`,true)}finally{busy=false;$("progress").hidden=true;controls()}
+});
+</script></body></html>
