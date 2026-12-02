@@ -2,7 +2,7 @@ import {signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.j
 import {clearLocalSales} from "./sales-sync.js?v=1";
 export const ADMIN_APP_NAME=`dad-sales-admin`;
 export const ADMIN_UID=`BVvTHG5HYHVvhPIOt2lZsAwtgA32`;
-const allowed=new Set([`distribution.html`,`sync-lab.html`]);
+const allowed=new Set([`distribution.html`,`sync-lab.html`,`users.html`]);
 export function safeReturn(){const r=new URLSearchParams(location.search).get(`next`);return allowed.has(r)?r:null}
 export function toCenter(returnTo){const url=new URL(`./`,location.href);if(allowed.has(returnTo))url.searchParams.set(`next`,returnTo);location.replace(url.href)}
 export function protectBackNavigation(){window.addEventListener(`pageshow`,e=>{if(e.persisted)location.reload()})}
