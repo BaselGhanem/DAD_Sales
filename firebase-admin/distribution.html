@@ -8,6 +8,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {toCenter, adminLogout, protectBackNavigation} from "./admin-session.js?v=2";
 import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {accessScope,scopeKey,matchesAccessScope} from "./scope.js?v=1";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32",app=initializeApp(config,"dad-sales-admin"),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true}),fmt=n=>new Intl.NumberFormat("en-US").format(n);
@@ -30,8 +31,8 @@ const chunkRef=(uid,year,date,h,i)=>doc(db,"userData",uid,"years",year,"chunks",
 const distribution=year=>doc(db,"system",`distribution-${year}`);
 const chronic=row=>/^cardio [1-4]$/.test(row[4].toLowerCase().replace(/\s+/g," "));
 const own=(u,r)=>u.role==="country-manager"||((u.role==="chronic"||u.role==="anti-infective")?u.teams.includes(r[4]):u.role==="supervisor"?!!u.team&&r[4]===u.team:r[0]===u.name);
-const fingerprint=u=>JSON.stringify([u.uid,u.id,u.name,u.role,u.team,u.teams,u.active]);
-function validateUser(s){const u=s.data();if(s.id!==u.uid||u.uid!==`dad-${u.id}`||!u.name||!roles.has(u.role)||!Array.isArray(u.teams)||u.active!==false)throw Error(`Invalid or active profile: ${s.id}. Staging requires inactive profiles.`);return u}
+const fingerprint=u=>scopeKey(u);
+function validateUser(s){const u=s.data();if(s.id!==u.uid||u.uid!==`dad-${u.id}`||!u.name||!roles.has(u.role)||!Array.isArray(u.teams)||u.active!==false)throw Error(`Invalid or active profile: ${s.id}. Staging requires inactive profiles.`);accessScope(u);return u}
 async function years(){const snap=await getDocsFromServer(collection(db,"masterData"));const list=snap.docs.filter(s=>/^staging-\d{4}$/.test(s.id)&&s.data().schema===1).map(s=>s.id.slice(8)).sort().reverse();$("year").replaceChildren();for(const y of list)$("year").add(new Option(y,y));if(!list.length)throw Error(`No published master sales year found.`)}
 function render(p){$("results").hidden=false;$("metrics").replaceChildren();for(const [label,v] of [["Accounts",p.users.length],["Changed chunks",p.chunks],["Estimated writes",p.writes],["New payload KiB",Math.ceil(p.bytes/1024)]]){const n=document.createElement("div");n.className="metric";const l=document.createElement("small");l.textContent=label;const t=document.createElement("strong");t.textContent=fmt(v);n.append(l,t);$("metrics").append(n)}$("summary").textContent=`Master rows: ${fmt(p.masterRows)} · ${p.year} · ${fmt(p.ownRows)} own-row memberships · ${fmt(p.compareRows)} comparison-row memberships · Approx. ${fmt(p.reads)} document reads for publish verification/transaction (excludes other traffic). Memberships overlap across roles.`;$("rows").replaceChildren();for(const u of p.users){const tr=document.createElement("tr");for(const v of [u.profile.name,u.profile.role,fmt(u.ownCount),fmt(u.compareCount),fmt(u.changes.reduce((s,c)=>s+c.parts.length,0)),fmt(Math.ceil(u.bytes/1024))]){const td=document.createElement("td");td.textContent=v;tr.append(td)}$("rows").append(tr)}}
 let leavingAdmin=false;
@@ -80,7 +81,7 @@ $("analyze").addEventListener("click",async()=>{
    const packed=await transform(raw,"gzip"),parts=[];for(let i=0;i<packed.length;i+=CHUNK)parts.push(packed.slice(i,i+CHUNK));
    days[d.date]={hash:h,chunks:parts.length,rows:projected.length,bytes:packed.length};changes.push({date:d.date,entry:days[d.date],parts});totalChunks+=parts.length;userBytes+=packed.length;
   }
-  const changed=!old||old.sourceRevision!==m.revision||old.scope!==fingerprint(u)||JSON.stringify(old.days)!==JSON.stringify(days);
+  const changed=!old||old.sourceRevision!==m.revision||!matchesAccessScope(old,u)||JSON.stringify(old.days)!==JSON.stringify(days);
   users.push({profile:u,oldRevision:old?.revision??null,scope:fingerprint(u),days,changes,changed,ownCount,compareCount,bytes:userBytes,restrict});
   bytes+=userBytes;ownRows+=ownCount;compareRows+=compareCount;progress(k+1,profiles.length);status(`Prepared account ${k+1}/${profiles.length}…`);
  }
@@ -107,7 +108,7 @@ $("publish").addEventListener("click",async()=>{
   if(ms.data()?.revision!==p.masterRevision||(ds.exists()?ds.data().revision:null)!==p.oldDistRevision)throw Error(`Source or distribution changed. Re-analyze.`);
   const snapshots=await Promise.all(p.users.map(async u=>[await tx.get(doc(db,"users",u.profile.uid)),await tx.get(manifest(u.profile.uid,p.year))]));
   for(let i=0;i<p.users.length;i++){const u=p.users[i],[profile,old]=snapshots[i];if(!profile.exists()||fingerprint(validateUser(profile))!==u.scope||(old.exists()?old.data().revision:null)!==u.oldRevision)throw Error(`Profile or manifest changed. Re-analyze.`)}
-  for(const u of p.users)if(u.changed)tx.set(manifest(u.profile.uid,p.year),{schema:1,columns:["scopeFlag",...cols],year:p.year,revision,sourceRevision:p.masterRevision,scope:u.scope,days:u.days,earliest:p.earliest,latest:p.latest,ownRows:u.ownCount,comparisonRows:u.compareCount,publishedAt:serverTimestamp()});
+  for(const u of p.users)if(u.changed)tx.set(manifest(u.profile.uid,p.year),{schema:1,columns:["scopeFlag",...cols],year:p.year,revision,sourceRevision:p.masterRevision,scope:u.scope,accessScope:accessScope(u.profile),days:u.days,earliest:p.earliest,latest:p.latest,ownRows:u.ownCount,comparisonRows:u.compareCount,publishedAt:serverTimestamp()});
   tx.set(distribution(p.year),{schema:1,year:p.year,revision,sourceRevision:p.masterRevision,accounts:p.users.length,publishedAt:serverTimestamp()});
  });
  reset();status(`USER STAGING PUBLISHED\nYear: ${p.year}\nAccounts: ${p.users.length}\nVerified user chunks: ${todo.length}\nEstimated writes: ${p.writes}\nEmployee profiles remain inactive. No live dashboard changed.`);
