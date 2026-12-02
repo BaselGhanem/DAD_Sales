@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>DAD Sales | Data Management</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7f8;color:#183343;font:14px "Segoe UI",Arial,sans-serif}main{max-width:1000px;margin:32px auto;padding:0 18px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}h1{font-size:25px;margin:0}h2{font-size:19px;margin:0 0 16px}.muted,small{color:#647984}.tag{background:#dceeee;color:#087878;padding:7px 12px;border-radius:20px;font-size:12px;font-weight:600}.panel{background:white;border:1px solid #dbe5e9;border-radius:16px;padding:24px;margin:14px 0;box-shadow:0 6px 24px #18334308}label{display:block;margin:14px 0 6px;font-weight:600}input{width:100%;border:1px solid #c9d8dc;border-radius:8px;padding:12px;font:inherit}button{background:#099999;color:white;border:0;border-radius:8px;padding:12px 18px;font:inherit;font-weight:600;cursor:pointer}button.secondary{background:#e5edef;color:#183343}button:disabled{opacity:.45;cursor:not-allowed}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}.metric{background:#f4f8f8;border-radius:12px;padding:14px}.metric strong{display:block;font-size:23px;color:#087f7f;margin-top:6px;overflow-wrap:anywhere}.status{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f5;padding:14px;border-radius:9px;line-height:1.5}.error{background:#fff0ef;color:#9c312c}.tablewrap{max-height:280px;overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:10px;border-bottom:1px solid #e6edef}th{position:sticky;top:0;background:#f1f6f6}.warning{background:#fff6e5;color:#73551c;padding:12px;border-radius:9px;line-height:1.5}[hidden]{display:none!important}@media(max-width:650px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}header{align-items:flex-start;flex-direction:column}.panel{padding:16px}}
+</style>
+<script src="../vendor/xlsx.full.min.js"></script>
+</head><body><main>
+<header><div><h1>DAD Sales <span style="color:#099999">/</span> Data Management</h1><div class="muted">Firebase migration · Admin only · Master dataset staging</div></div><span class="tag">STAGING / SPARK</span></header>
+<section id="login" class="panel"><h2>Administrator sign in</h2><form id="loginForm"><label for="email">Admin email</label><input id="email" type="email" required autocomplete="username"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"><div class="actions"><button id="signIn" disabled>Sign in</button></div></form></section>
+<section id="admin" class="panel" hidden><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0">Upload sales workbook</h2><button id="logout" class="secondary">Sign out</button></div><p class="warning">This stage writes only to administrator-protected master data. Employee access remains disabled. Use a company-approved workbook; the original file is not uploaded to GitHub.</p><label for="file">Excel workbook (Data sheet, one calendar year)</label><input id="file" type="file" accept=".xlsx"><div class="actions"><button id="preview" disabled>Analyze file</button><button id="publish" disabled>Publish to staging</button></div><div id="results" hidden><div class="metrics" id="metrics"></div><p id="summary" class="muted"></p><div class="tablewrap"><table><thead><tr><th>Date</th><th>Change</th><th>Rows</th><th>Compressed bytes</th></tr></thead><tbody id="days"></tbody></table></div></div></section>
+<div id="status" class="status" role="status" aria-live="polite">Connecting to Firebase…</div>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getAuth,setPersistence,inMemoryPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getFirestore,doc,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
+const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32";
+const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+const text=(id,value)=>{$(id).textContent=value};
+const status=(value,error=false)=>{text("status",value);$("status").classList.toggle("error",error)};
+const enc=new TextEncoder();
+const columns=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
+const required=["MR","Cust No","Cust Name","Area Name","Transaction Date","Team","Item Name","Product Group","Value","Units"];
+const CHUNK=300000;
+let plan=null,busy=false;
+const authorized=()=>auth.currentUser?.uid===ADMIN;
+const assertAdmin=()=>{if(!authorized())throw Error(`Administrator authentication required.`)};
+const fmt=n=>new Intl.NumberFormat("en-US").format(n);
+const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
+const gzip=async bytes=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+function dateOf(v){
+ let date="";
+ if(typeof v==="number"){const d=XLSX.SSF.parse_date_code(v);if(d)date=`${d.y}-${String(d.m).padStart(2,"0")}-${String(d.d).padStart(2,"0")}`}
+ else{const t=String(v??"").trim();if(/^\d{4}-\d{2}-\d{2}/.test(t))date=t.slice(0,10);else{const m=t.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);if(m)date=`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`}}
+ const ms=Date.parse(date);if(!date||!Number.isFinite(ms)||new Date(ms).toISOString().slice(0,10)!==date)throw Error(`Invalid transaction date.`);return date;
+}
+function parse(buffer){
+ const wb=XLSX.read(buffer,{type:"array",dense:true});if(!wb.Sheets.Data)throw Error(`Missing Data sheet.`);
+ const source=XLSX.utils.sheet_to_json(wb.Sheets.Data,{defval:""});if(!source.length)throw Error(`Data sheet is empty.`);
+ for(const col of required)if(!(col in source[0]))throw Error(`Missing column: ${col}`);
+ const map=new Map(),years=new Set();let totalValue=0,totalUnits=0;
+ for(const [index,r] of source.entries()){
+  try{
+   const d=dateOf(r["Transaction Date"]),value=Number(r.Value),units=Number(r.Units),bonus=Number(r.Bonus);
+   if(String(r.Value).trim()===""||String(r.Units).trim()===""||!Number.isFinite(value)||!Number.isFinite(units))throw Error(`Invalid Value or Units.`);
+   const customer=String(r["Cust No"]).trim();if(!customer)throw Error(`Missing customer code.`);
+   const row=[String(r.MR).trim(),customer,String(r["Cust Name"]).trim(),String(r["Area Name"]).trim().replace(/^(?:الأردن|الاردن)\s*[-–—]\s*/,""),String(r.Team).trim(),String(r["Product Group"]).trim(),String(r["Item Name"]).trim(),d,d.slice(0,7),value,units,Number.isFinite(bonus)?bonus:null];
+   years.add(d.slice(0,4));if(!map.has(d))map.set(d,[]);map.get(d).push(JSON.stringify(row));totalValue+=value;totalUnits+=units;
+  }catch(e){throw Error(`Data record ${index+1}: ${e.message}`)}
+ }
+ if(years.size!==1)throw Error(`The workbook must contain exactly one sales year.`);
+ return {map,year:[...years][0],rows:source.length,totalValue,totalUnits};
+}
+function manifestRef(year){return doc(db,"masterData",`staging-${year}`)}
+function chunkRef(year,date,hash,i){return doc(db,"masterData",`staging-${year}`,"chunks",`${date}_${hash}_${i}`)}
+function controls(){const a=authorized();$("signIn").disabled=busy;$("file").disabled=busy;$("preview").disabled=busy||!a||!$("file").files.length;$("publish").disabled=busy||!a||!plan||!plan.changes.length;$("logout").disabled=busy}
+function clearPlan(){plan=null;$("results").hidden=true;$("days").replaceChildren();$("metrics").replaceChildren();controls()}
+function render(p){
+ $("results").hidden=false;$("metrics").replaceChildren();
+ for(const [label,val] of [["Sales year",p.year],["Transactions",fmt(p.rows)],["Changed days",fmt(p.changes.length)],["New data (KiB)",fmt(Math.ceil(p.bytes/1024))]]){
+  const item=document.createElement("div");item.className="metric";const s=document.createElement("small");s.textContent=label;const v=document.createElement("strong");v.textContent=val;item.append(s,v);$("metrics").append(item)
+ }
+ text("summary",`${p.unchanged} unchanged days · ${p.writes} estimated document writes (including manifest if changed) · Net value ${p.totalValue.toLocaleString("en-US",{maximumFractionDigits:3})} · Net units ${fmt(p.totalUnits)}`);
+ $("days").replaceChildren();for(const c of p.changes){const tr=document.createElement("tr");for(const v of [c.date,c.kind,fmt(c.entry?.rows??0),fmt(c.entry?.bytes??0)]){const td=document.createElement("td");td.textContent=v;tr.append(td)}$("days").append(tr)}
+}
+await setPersistence(auth,inMemoryPersistence);
+onAuthStateChanged(auth,async user=>{
+ if(user&&user.uid!==ADMIN){await signOut(auth);status(`Access denied. Use the designated administrator account.`,true);return}
+ $("login").hidden=!!user;$("admin").hidden=!user;if(!user){clearPlan();$("file").value="";$("password").value=""}
+ status(user?`Administrator authenticated. Select a workbook to analyze.`:`Sign in with the administrator account created in Firebase.`);controls();
+});
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();busy=true;controls();try{await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);if(!authorized()){await signOut(auth);throw Error(`Access denied.`)}}catch(e){status(`Sign-in failed: ${e.code||e.message}`,true)}finally{$("password").value="";busy=false;controls()}});
+$("logout").addEventListener("click",async()=>{clearPlan();await signOut(auth)});
+$("file").addEventListener("change",()=>{clearPlan();status(`File selected. Click Analyze file.`)});
+$("preview").addEventListener("click",async()=>{
+ clearPlan();busy=true;controls();
+ try{
+  assertAdmin();if(!window.XLSX||!window.CompressionStream||!crypto.subtle)throw Error(`Required browser features unavailable. Use current Edge or Chrome.`);
+  const file=$("file").files[0];if(!file)throw Error(`Select a workbook.`);
+  if(file.size>25*1024*1024)throw Error(`Workbook exceeds the staging tool's 25 MiB limit.`);
+  status(`Reading and validating workbook…`);await new Promise(r=>setTimeout(r,20));
+  const parsed=parse(await file.arrayBuffer()),oldSnap=await getDocFromServer(manifestRef(parsed.year)),old=oldSnap.exists()?oldSnap.data():null;
+  if(old&&old.schema!==1)throw Error(`Unsupported existing manifest schema.`);
+  const previous=old?.days||{},days={},changes=[];let unchanged=0,bytes=0,writes=0,done=0;
+  for(const [date,rows] of [...parsed.map.entries()].sort(([a],[b])=>a.localeCompare(b))){
+   const raw=enc.encode(`[${rows.sort().join(",")}]`),digest=await hash(raw);done++;
+   if(previous[date]?.hash===digest){days[date]=previous[date];unchanged++;continue}
+   const packed=await gzip(raw),chunks=[];for(let i=0;i<packed.length;i+=CHUNK)chunks.push(packed.slice(i,i+CHUNK));
+   const entry={hash:digest,rows:rows.length,bytes:packed.length,chunks:chunks.length};days[date]=entry;changes.push({date,kind:previous[date]?"Modified":"New",entry,chunks});bytes+=packed.length;writes+=chunks.length;
+   if(done%20===0)status(`Analyzing day ${done} of ${parsed.map.size}…`);
+  }
+  for(const date of Object.keys(previous))if(!(date in days))changes.push({date,kind:"Removed",entry:null,chunks:[]});
+  changes.sort((a,b)=>a.date.localeCompare(b.date));if(changes.length)writes++;
+  plan={year:parsed.year,rows:parsed.rows,totalValue:parsed.totalValue,totalUnits:parsed.totalUnits,base:old?.revision??null,days,changes,unchanged,bytes,writes,sourceBytes:file.size};
+  render(plan);status(changes.length?`Analysis complete. No sales data has been written. Review the totals before publishing.`:`No changes detected. No writes required.`);
+ }catch(e){clearPlan();status(`Analysis failed: ${e.message}`,true)}finally{busy=false;controls()}
+});
+$("publish").addEventListener("click",async()=>{
+ if(!plan||busy)return;const p=plan;if(!confirm(`Publish ${p.changes.length} changed days to administrator-only staging for ${p.year}? Employees will not gain access.`))return;
+ busy=true;controls();
+ try{
+  assertAdmin();const current=await getDocFromServer(manifestRef(p.year));if((current.exists()?current.data().revision:null)!==p.base)throw Error(`Another publication changed this year. Re-analyze the workbook.`);
+  if(p.writes>15000)throw Error(`Write estimate exceeds this tool's safety threshold.`);
+  let batch=writeBatch(db),count=0,size=0,written=0;
+  const flush=async()=>{if(!count)return;await batch.commit();written+=count;status(`Uploaded ${written} of ${p.writes-1} data chunks…`);batch=writeBatch(db);count=0;size=0};
+  for(const c of p.changes)for(const [i,chunk] of c.chunks.entries()){
+   if(count>=100||size+chunk.length>1800000)await flush();
+   batch.set(chunkRef(p.year,c.date,c.entry.hash,i),{schema:1,date:c.date,hash:c.entry.hash,index:i,payload:Bytes.fromUint8Array(chunk)});count++;size+=chunk.length
+  }
+  await flush();
+  let verified=0;
+  for(const c of p.changes)for(const [i,chunk] of c.chunks.entries()){
+   const snap=await getDocFromServer(chunkRef(p.year,c.date,c.entry.hash,i));if(!snap.exists())throw Error(`Missing uploaded chunk.`);
+   const actual=snap.data().payload?.toUint8Array();if(!actual||await hash(actual)!==await hash(chunk))throw Error(`Uploaded chunk failed integrity verification.`);verified++;if(verified%20===0)status(`Verified ${verified} of ${p.writes-1} data chunks…`)
+  }
+  const revision=crypto.randomUUID();
+  await runTransaction(db,async tx=>{
+   const ref=manifestRef(p.year),snap=await tx.get(ref);if((snap.exists()?snap.data().revision:null)!==p.base)throw Error(`Another publication changed this year. Re-analyze before publishing.`);
+   tx.set(ref,{schema:1,columns,revision,year:p.year,days:p.days,rows:p.rows,totalValue:p.totalValue,totalUnits:p.totalUnits,sourceBytes:p.sourceBytes,publishedAt:serverTimestamp()})
+  });
+  clearPlan();status(`STAGING PUBLISHED\nYear: ${p.year}\nRows: ${fmt(p.rows)}\nChanged days: ${p.changes.length}\nVerified chunks: ${verified}\nEmployee access remains unchanged. Old, unreferenced chunks are retained pending cleanup.`)
+ }catch(e){status(`Publication did not complete: ${e.message}\nPreviously published manifest remains unchanged unless the final commit already succeeded. Re-analyze before retrying.`,true);plan=null}finally{busy=false;controls()}
+});
+</script></body></html>
