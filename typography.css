@@ -1,0 +1,6 @@
+@import url("https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&family=Cairo:wght@400;500;600;700;800&display=swap");
+/* Unified Arabic-capable typography; preserve existing sizing and direction. */
+:root{--dad-body-font:"Almarai","Cairo",sans-serif;--dad-heading-font:"Cairo","Almarai",sans-serif;--portal-font:var(--dad-body-font)}
+html,body,body :where(*):not(svg):not(svg *):not(i[class*="icon"]):not([class*="fa-"]){font-family:var(--dad-body-font)!important}
+body :where(h1,h2,h3,h4,h5,h6,legend,.home-title,.loader-greeting,.module-title){font-family:var(--dad-heading-font)!important}
+svg text{font-family:var(--dad-body-font)!important}
