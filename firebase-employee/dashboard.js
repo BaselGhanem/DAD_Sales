@@ -112,14 +112,14 @@ const previous=S.sum(S.subset(rows,previousFrom,previousTo,comparisonFilters).fi
 },previousFrom)>previousTo;$(`comparison`).className=``;if(!coverage){$(`comparison`).textContent=`Comparison unavailable for these dates.`}else if(previous<=0){$(`comparison`).textContent=`Change vs. ${annual?`same period last year`:`previous period`}: ${fmt(m.net-previous)}`}else{const change=(m.net-previous)/previous*100;$(`comparison`).textContent=`${change>=0?`+`:``}${fmt(change)}% vs. ${annual?`same period last year`:`previous period`}`;$(`comparison`).className=change>=0?`positive`:`negative`}$(`comparisonRange`).textContent=`${dateLabel(previousFrom)} — ${dateLabel(previousTo)}`;renderFilters();renderCharts(current);renderTargets();renderTable(current);bonusView?.render(current)}
 try{
 if(typeof Chart===`undefined`)throw Error(`Unable to load page components. Check your connection and try again.`);
-const {loadEmployee,route,logout,monitorEmployee}=await import(`./source.js?v=1`);
+const {loadEmployee,route,logout,monitorEmployee}=await import(`./source.js?v=2`);
 const preview=await loadEmployee(pageRole,p=>{if(p.phase===`account`){$(`loaderRepName`).textContent=p.name;$(`loadText`).textContent=`Preparing your sales dashboard`;}else $(`loadText`).textContent=`Synchronizing sales: ${p.done}/${p.total} days`;});
 user=preview.user;const accounts=preview.accounts,active=preview.active;
 latest=active.latest;selectedYear=active.year;const datasets=[active];years.set(selectedYear,{earliest:active.earliest,end:latest});
-const supervisorLabels=new Map(accounts.users.filter(u=>u.role===`supervisor`).map(u=>[u.team,`${u.name} — ${u.team}`]));
-const unitLabels=new Map();
-for(const account of accounts.users.filter(u=>[`chronic`,`anti-infective`].includes(u.role)))for(const team of account.teams)unitLabels.set(team,account.name);
-rows=datasets.flatMap(dataset=>dataset.rows.map(row=>({...row,businessUnit:unitLabels.get(row.team)||`Team: ${row.team}`,supervisor:supervisorLabels.get(row.team)||row.team})));
+const {hierarchyLabels}=await import(`../firebase-admin/hierarchy.js?v=1`);
+const labels=hierarchyLabels(active.hierarchy,user);
+const labelRow=row=>({...row,businessUnit:labels.businessUnit.get(row.team)||`Team: ${row.team}`,supervisor:labels.supervisor.get(row.team)||row.team});
+rows=datasets.flatMap(dataset=>dataset.rows.map(labelRow));
 
 const yearPicker=SalesYears.picker($(`salesView`).querySelector(`.toolbar`),years,selectedYear,year=>{if(year!==selectedYear)location.assign(route(user,year))});
 for(const entry of preview.available)if(entry.year!==selectedYear)yearPicker.add(new Option(entry.year,entry.year));
@@ -147,7 +147,7 @@ $(`prev`).onclick=()=>{page--;renderTable(current)};$(`next`).onclick=()=>{page+
 const chronicTeams=new Set([`cardio 1`,`cardio 2`,`cardio 3`,`cardio 4`]);
 const isChronicRow=row=>chronicTeams.has(row.team.toLowerCase().replace(/\s+/g,` `));
 const chronicComparison=pageRole===`chronic`||(pageRole===`rep`&&(active.rows.length?active.rows:rows).some(isChronicRow));
-const opportunityRows=datasets.flatMap(dataset=>dataset.opportunityRows);
+const opportunityRows=datasets.flatMap(dataset=>dataset.opportunityRows.map(labelRow));
 const comparisonRows=chronicComparison?opportunityRows.filter(isChronicRow):opportunityRows;
 const customerViewRows=chronicComparison?rows.filter(isChronicRow):rows;
 if(leadership){
