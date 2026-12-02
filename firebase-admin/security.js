@@ -1,12 +1,13 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {matchesAccessScope,legacyScopeKey} from "./scope.js?v=1";
 import {ADMIN_APP_NAME,ADMIN_UID,toCenter,protectBackNavigation,adminLogout,showStartupError} from "./admin-session.js?v=4";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const app=initializeApp(config,ADMIN_APP_NAME),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
 let profiles=[],busy=false,leaving=false,overviewReady=false,generation=0;
 const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
-const fingerprint=p=>JSON.stringify([p.uid,p.id,p.name,p.role,p.team,p.teams,p.active]);
+
 function assertAdmin(){if(auth.currentUser?.uid!==ADMIN_UID)throw Error("Administrator session required.")}
 function status(s,error=false){$("status").textContent=s;$("status").classList.toggle("error",error)}
 function setBusy(v){busy=v;$("refresh").disabled=v;$("logout").disabled=v;$("year").disabled=v;$("scan").disabled=v||!overviewReady}
@@ -30,19 +31,19 @@ check("Staging isolation",active+" active profile flags; "+inactive+" inactive. 
 check("Login directory",Array.isArray(directory)?publicRows.length+" entries; "+malformed.length+" invalid entries; "+inconsistent+" mismatches. Only ID, name and role are expected.":"Directory unavailable or invalid.",dirOK?"Consistent":"Review",dirOK?"active":"pending");
 for(const [year,dist,master] of [["2025",a25,m25],["2026",a26,m26]]){const a=dist.exists()?dist.data():null,m=master.exists()?master.data():null;const aligned=!!a&&!!m&&typeof m.revision==="string"&&a.sourceRevision===m.revision&&a.accounts===profiles.length;check(year+" distribution metadata",!m?"Master manifest missing.":!a?"No distribution release found.":String(a.accounts??"Unknown")+" accounts in release; "+(a.sourceRevision===m.revision?"source revision matches":"source revision differs")+".",aligned?"Aligned":!a?"Pending":"Review",aligned?"active":"pending")}
 check("Authentication status","Not readable from this browser as an administrator-wide account list.","External check","pending");
-check("Scope-bound authorization","Current staging manifests include the active flag in their fingerprint. Activation and changed roles require a revised authorization design.","Release blocker","pending");
+check("Scope-bound authorization","Versioned manifest support is prepared. Draft rules are not deployed; profile access fields, credential rotation and independent rules tests are still required.","Release blocker","pending");
 check("Credential rotation","Previously public employee PINs must be replaced before activation.","Release blocker","pending");
 check("Public GitHub data","Existing production source files and historical repository exposure must be remediated before cutover.","Release blocker","pending");
 check("Deployed Firestore rules","Independent rules inspection and adversarial access tests are required; metadata checks do not establish isolation.","Not verified","pending");
 overviewReady=true;status("Read-only overview complete. No account or sales documents changed.");
 }catch(e){status("Overview failed: "+(e.code||e.message),true)}finally{if(token===generation)setBusy(false)}}
 async function scan(){if(busy||!overviewReady)return;assertAdmin();const token=++generation,year=$("year").value;if(!/^\d{4}$/.test(year))return;setBusy(true);$("results").replaceChildren();$("scan-summary").textContent="Scanning manifests…";try{
-const [master,dist]=await Promise.all([read("masterData","staging-"+year),read("system","distribution-"+year)]);const m=master.exists()?master.data():null,d=dist.exists()?dist.data():null;let matching=0,missing=0,mismatch=0,failed=0;
+const [master,dist]=await Promise.all([read("masterData","staging-"+year),read("system","distribution-"+year)]);const m=master.exists()?master.data():null,d=dist.exists()?dist.data():null;let matching=0,legacy=0,missing=0,mismatch=0,failed=0;
 for(let start=0;start<profiles.length;start+=8){const batch=profiles.slice(start,start+8);const results=await Promise.allSettled(batch.map(p=>read("userData",p.docId,"years",year)));if(token!==generation||auth.currentUser?.uid!==ADMIN_UID)return;
-results.forEach((r,i)=>{const p=batch[i];let label,detail,cls="pending";if(r.status!=="fulfilled"){failed++;label="Read failed";detail="Could not verify";}else if(!r.value.exists()){missing++;label="Missing";detail="Not distributed";}else{const a=r.value.data();const ok=valid(p)&&a.schema===1&&String(a.year)===year&&a.scope===fingerprint(p)&&!!m&&typeof m.revision==="string"&&a.sourceRevision===m.revision;label="Present";if(ok){matching++;detail="Matches current profile and master";cls="active"}else{mismatch++;detail="Scope, schema or source mismatch"}}cellRow($("results"),[p.name||p.docId,p.role||"Unknown",p.active===true?"Active":p.active===false?"Inactive":"Unknown",label,chip(detail,cls)])});
+results.forEach((r,i)=>{const p=batch[i];let label,detail,cls="pending";if(r.status!=="fulfilled"){failed++;label="Read failed";detail="Could not verify";}else if(!r.value.exists()){missing++;label="Missing";detail="Not distributed";}else{const a=r.value.data();const ok=valid(p)&&a.schema===1&&String(a.year)===year&&(matchesAccessScope(a,p)||(!a.accessScope&&a.scope===legacyScopeKey(p)))&&!!m&&typeof m.revision==="string"&&a.sourceRevision===m.revision;label="Present";if(ok){if(matchesAccessScope(a,p)){matching++;detail="Versioned scope matches";cls="active"}else{legacy++;detail="Legacy scope matches; upgrade required"}}else{mismatch++;detail="Scope, schema or source mismatch"}}cellRow($("results"),[p.name||p.docId,p.role||"Unknown",p.active===true?"Active":p.active===false?"Inactive":"Unknown",label,chip(detail,cls)])});
 $("scan-summary").textContent="Scanned "+Math.min(start+batch.length,profiles.length)+" / "+profiles.length;
 }
-$("scan-summary").textContent=year+" · "+matching+" matching · "+missing+" missing · "+mismatch+" mismatched · "+failed+" read failures · Distribution release "+(d?"present":"missing")+". Metadata only; no chunks or access tests.";
+$("scan-summary").textContent=year+" · "+matching+" versioned · "+legacy+" legacy · "+missing+" missing · "+mismatch+" mismatched · "+failed+" read failures · Distribution release "+(d?"present":"missing")+". Metadata only; no chunks or access tests.";
 status("Yearly scope audit complete. No changes made.");
 }catch(e){status("Scope audit failed: "+(e.code||e.message),true);$("scan-summary").textContent="Audit incomplete."}finally{if(token===generation)setBusy(false)}}
 $("refresh").addEventListener("click",load);$("scan").addEventListener("click",scan);$("year").addEventListener("change",invalidateScan);
