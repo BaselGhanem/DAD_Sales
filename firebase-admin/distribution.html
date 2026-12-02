@@ -9,6 +9,7 @@ import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassw
 import {toCenter, adminLogout, protectBackNavigation} from "./admin-session.js?v=2";
 import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {accessScope,scopeKey,matchesAccessScope} from "./scope.js?v=1";
+import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=1";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32",app=initializeApp(config,"dad-sales-admin"),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true}),fmt=n=>new Intl.NumberFormat("en-US").format(n);
@@ -52,6 +53,7 @@ $("analyze").addEventListener("click",async()=>{
  if(!ms.exists())throw Error(`Master manifest not found.`);const m=ms.data();
  if(m.schema!==1||JSON.stringify(m.columns)!==JSON.stringify(cols)||m.year!==year||!m.revision)throw Error(`Invalid master manifest.`);
  const profiles=us.docs.map(validateUser).sort((a,b)=>a.id.localeCompare(b.id));if(!profiles.length)throw Error(`No employee profiles found.`);
+ const hierarchyIndex=buildHierarchyIndex(profiles);
  const dates=Object.keys(m.days).sort();let done=0;progress(0,dates.length);
  const daily=await parallel(dates,8,async date=>{
   const d=m.days[date];if(!Number.isInteger(d.chunks)||d.chunks<1||d.chunks>100)throw Error(`Invalid chunk count: ${date}`);
@@ -81,8 +83,9 @@ $("analyze").addEventListener("click",async()=>{
    const packed=await transform(raw,"gzip"),parts=[];for(let i=0;i<packed.length;i+=CHUNK)parts.push(packed.slice(i,i+CHUNK));
    days[d.date]={hash:h,chunks:parts.length,rows:projected.length,bytes:packed.length};changes.push({date:d.date,entry:days[d.date],parts});totalChunks+=parts.length;userBytes+=packed.length;
   }
-  const changed=!old||old.sourceRevision!==m.revision||!matchesAccessScope(old,u)||JSON.stringify(old.days)!==JSON.stringify(days);
-  users.push({profile:u,oldRevision:old?.revision??null,scope:fingerprint(u),days,changes,changed,ownCount,compareCount,bytes:userBytes,restrict});
+  const hierarchy=hierarchyFor(u,hierarchyIndex);
+  const changed=!old||!sameHierarchy(old.hierarchy,hierarchy)||old.sourceRevision!==m.revision||!matchesAccessScope(old,u)||JSON.stringify(old.days)!==JSON.stringify(days);
+  users.push({profile:u,hierarchy,oldRevision:old?.revision??null,scope:fingerprint(u),days,changes,changed,ownCount,compareCount,bytes:userBytes,restrict});
   bytes+=userBytes;ownRows+=ownCount;compareRows+=compareCount;progress(k+1,profiles.length);status(`Prepared account ${k+1}/${profiles.length}…`);
  }
  const changedUsers=users.filter(u=>u.changed).length,needsPublish=changedUsers>0||!ds.exists()||ds.data().sourceRevision!==m.revision;
@@ -108,7 +111,7 @@ $("publish").addEventListener("click",async()=>{
   if(ms.data()?.revision!==p.masterRevision||(ds.exists()?ds.data().revision:null)!==p.oldDistRevision)throw Error(`Source or distribution changed. Re-analyze.`);
   const snapshots=await Promise.all(p.users.map(async u=>[await tx.get(doc(db,"users",u.profile.uid)),await tx.get(manifest(u.profile.uid,p.year))]));
   for(let i=0;i<p.users.length;i++){const u=p.users[i],[profile,old]=snapshots[i];if(!profile.exists()||fingerprint(validateUser(profile))!==u.scope||(old.exists()?old.data().revision:null)!==u.oldRevision)throw Error(`Profile or manifest changed. Re-analyze.`)}
-  for(const u of p.users)if(u.changed)tx.set(manifest(u.profile.uid,p.year),{schema:1,columns:["scopeFlag",...cols],year:p.year,revision,sourceRevision:p.masterRevision,scope:u.scope,accessScope:accessScope(u.profile),days:u.days,earliest:p.earliest,latest:p.latest,ownRows:u.ownCount,comparisonRows:u.compareCount,publishedAt:serverTimestamp()});
+  for(const u of p.users)if(u.changed)tx.set(manifest(u.profile.uid,p.year),{schema:1,columns:["scopeFlag",...cols],year:p.year,revision,sourceRevision:p.masterRevision,scope:u.scope,accessScope:accessScope(u.profile),hierarchy:u.hierarchy,days:u.days,earliest:p.earliest,latest:p.latest,ownRows:u.ownCount,comparisonRows:u.compareCount,publishedAt:serverTimestamp()});
   tx.set(distribution(p.year),{schema:1,year:p.year,revision,sourceRevision:p.masterRevision,accounts:p.users.length,publishedAt:serverTimestamp()});
  });
  reset();status(`USER STAGING PUBLISHED\nYear: ${p.year}\nAccounts: ${p.users.length}\nVerified user chunks: ${todo.length}\nEstimated writes: ${p.writes}\nEmployee profiles remain inactive. No live dashboard changed.`);
