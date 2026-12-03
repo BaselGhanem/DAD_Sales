@@ -1,7 +1,8 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getFirestore,collection,doc,getDocFromServer,getDocsFromServer} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {ADMIN_APP_NAME,ADMIN_UID,toCenter,protectBackNavigation,adminLogout,showStartupError} from "./admin-session.js?v=5";
+import {ADMIN_APP_NAME,ADMIN_UID,toCenter,protectBackNavigation,adminLogout,showStartupError} from "./admin-session.js?v=6";
+import {premiumConfirm} from "../premium-dialog.js?v=1";
 import {prepareHierarchy,publishHierarchy} from "./hierarchy-maintenance.js?v=1";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const app=initializeApp(config,ADMIN_APP_NAME),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
@@ -55,8 +56,9 @@ $("hierarchy-analyze").addEventListener("click",async()=>{
  }catch(e){plan=null;status("Hierarchy analysis stopped: "+e.message,true)}finally{setBusy(false)}
 });
 $("hierarchy-publish").addEventListener("click",async()=>{
- if(busy||!plan?.writes||!confirm("Publish protected hierarchy labels for "+plan.year+"? No sales chunks or account permissions will change."))return;
- const p=plan;setBusy(true);
+ if(busy||!plan?.writes)return;
+ const p=plan;if(!await premiumConfirm(`Publish protected hierarchy labels for ${p.year}? No sales chunks or account permissions will change.`,{title:"Publish hierarchy",accept:"Publish"}))return;
+ if(busy||plan!==p)return;setBusy(true);
  try{
   const n=await publishHierarchy({db,auth,plan:p});
   plan=null;setBusy(false);await load();
