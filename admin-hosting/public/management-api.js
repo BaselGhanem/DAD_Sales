@@ -48,6 +48,10 @@ export function createApi(getAuthorization){
   }while(next);return documents;
  }
  async function commit(writes){return call(firestore+":commit",{body:{writes},label:"Registry transaction"});}
+ async function pendingFirstPasswords(){
+  const response=await call(`${firestore}/system/password-onboarding:runQuery`,{body:{structuredQuery:{from:[{collectionId:`requests`}],where:{fieldFilter:{field:{fieldPath:`status`},op:`EQUAL`,value:{stringValue:`pending`}}},limit:10}},label:`First-password queue`});
+  return response.filter(item=>item.document).map(item=>item.document);
+ }
  async function lookup(id){
   const ident=identityOf(id),response=await call(identity+"/accounts:lookup",{body:{localId:[ident.uid]},label:"Authentication lookup"});
   const users=response.users||[];if(!users.length)return null;
@@ -76,5 +80,5 @@ export function createApi(getAuthorization){
   invariant(!(result.errors||[]).length,"Authentication deletion rejected.");
   invariant(await lookup(id)===null,"Deleted identity is still present.");
  }
- return {get,list,commit,lookup,provision,change,remove};
+ return {get,list,commit,lookup,provision,change,remove,pendingFirstPasswords};
 }

@@ -27,6 +27,7 @@ async function load(){
   if(token!==generation||auth.currentUser?.uid!==ADMIN_UID)return;
   const entries=directory.data()?.accounts;
   const active=users.docs.filter(s=>s.data().active===true).length;
+  const passwordPending=users.docs.filter(s=>s.data().active===true&&s.data().passwordChangeRequired===true).length;
   let aligned=0,totalRows=0,validTotals=true;
   for(let i=0;i<years.length;i++){
    const {year,master:m}=years[i],d=distributions[i].data();
@@ -38,7 +39,7 @@ async function load(){
    row($("releases"),[year,fmt(valid?m.rows:NaN),fmt(valid?Object.keys(m.days).length:NaN),Number.isFinite(payload)?fmt(Math.ceil(payload/1024))+" KiB":"—",fmt(d?.accounts),date(d?.publishedAt||m.publishedAt),chip(!valid?"Review master":ok?"Aligned":d?"Review":"Pending",ok)]);
    row($("estimates"),[year,fmt(d?.masterChangedChunks),fmt(d?.changedChunks),fmt(d?.estimatedWrites),date(d?.publishedAt)]);
   }
-  for(const [label,value] of [["Employee profiles",fmt(users.size)],["Active data access",fmt(active)],["Visible login names",Array.isArray(entries)?fmt(entries.length):"Unavailable"],["Aligned annual releases",aligned+" / "+years.length],["Master transactions",validTotals?fmt(totalRows):"Review"]]){
+  for(const [label,value] of [["Employee profiles",fmt(users.size)],["Enabled accounts",fmt(active)],["Personal password pending",fmt(passwordPending)],["Sales access ready",fmt(active-passwordPending)],["Visible login names",Array.isArray(entries)?fmt(entries.length):"Unavailable"],["Aligned annual releases",aligned+" / "+years.length],["Master transactions",validTotals?fmt(totalRows):"Review"]]){
    const card=el("div",undefined,"um-kpi");card.append(el("span",label),el("strong",value));$("metrics").append(card);
   }
   if(!years.length)row($("releases"),["No annual manifests","—","—","—","—","—","Pending"]);
@@ -52,8 +53,10 @@ const roleLabels={rep:"Medical Representative",supervisor:"Supervisor",chronic:"
 function capacityInput(id,min,max){const e=$(id),n=Number(e.value);if(!e.value.trim()||!Number.isInteger(n)||n<min||n>max)throw Error("Enter an integer between "+min+" and "+max+" for "+id.replace("capacity-","")+".");return n;}
 function estimateCapacity(records,loads,hours,other){
  const total=records.reduce((s,x)=>({reads:s.reads+x.reads,checks:s.checks+x.checks,bytes:s.bytes+x.bytes,ready:s.ready+Number(x.ready)}),{reads:0,checks:0,bytes:0,ready:0});
- const cold=total.reads*loads,poll=total.checks*Math.ceil(hours*6),projected=cold+poll+other;
- return {...total,cold,poll,other,projected,headroom:50000-projected};
+ const workerHours=capacityInput(`capacity-worker-hours`,0,24),workerReads=Math.ceil(workerHours*3600/20)+Math.ceil(workerHours*3600/60),workerWrites=Math.ceil(workerHours*3600/60);
+ const otherWrites=capacityInput(`capacity-other-writes`,0,20000);
+ const cold=total.reads*loads,poll=total.checks*Math.ceil(hours*6),projected=cold+poll+workerReads+other;
+ return {...total,cold,poll,workerReads,workerWrites,projectedWrites:workerWrites+otherWrites,other,projected,headroom:50000-projected};
 }
 function renderCapacity(){
  if(!capacity)return;
@@ -62,10 +65,10 @@ function renderCapacity(){
   const e=estimateCapacity(capacity.records,loads,hours,other);
   const roles=[...new Set(capacity.records.map(x=>x.role))];
   $("capacity-metrics").replaceChildren();$("capacity-rows").replaceChildren();
-  const cards=[["Named accounts",fmt(capacity.records.length),"Excluded vacant: "+fmt(capacity.vacant)],["Ready manifests",fmt(e.ready)+" / "+fmt(capacity.records.length),"Scope and release metadata only"],["Full load reads",fmt(e.cold),loads+" full load(s) per account"],["Dashboard check reads",fmt(e.poll),hours+" visible hours"],["Projected daily reads",fmt(e.projected),e.ready!==capacity.records.length?"Incomplete: missing or invalid manifests":(e.projected/50000*100).toFixed(1)+"% of 50,000"],["Daily read headroom",e.headroom<0?"−"+fmt(-e.headroom):fmt(e.headroom),e.ready!==capacity.records.length?"Incomplete estimate":e.headroom<0?"Over daily allowance":"Before extra traffic"]];
+  const cards=[["Active accounts modeled",fmt(capacity.records.length),`Inactive profiles preserved: ${fmt(capacity.inactive)}`],["Ready manifests",fmt(e.ready)+" / "+fmt(capacity.records.length),"Scope and release metadata only"],["Full load reads",fmt(e.cold),loads+" full load(s) per account"],["Dashboard check reads",fmt(e.poll),hours+" visible hours"],[`Worker daily reads`,fmt(e.workerReads),`Query checks and heartbeat reads`],[`Planned daily writes`,fmt(e.projectedWrites),`Worker heartbeat + entered write allowance`],["Projected daily reads",fmt(e.projected),e.ready!==capacity.records.length?"Incomplete: missing or invalid manifests":(e.projected/50000*100).toFixed(1)+"% of 50,000"],["Daily read headroom",e.headroom<0?"−"+fmt(-e.headroom):fmt(e.headroom),e.ready!==capacity.records.length?"Incomplete estimate":e.headroom<0?"Over daily allowance":"Before extra traffic"]];
   for(const [label,value,note] of cards){const card=el("article");card.append(el("span",label),el("strong",value),el("small",note));$("capacity-metrics").append(card);}
   for(const role of roles){const group=capacity.records.filter(x=>x.role===role),a=estimateCapacity(group,1,0,0);row($("capacity-rows"),[roleLabels[role]||role,fmt(group.length),fmt(a.ready)+" / "+fmt(group.length),fmt(a.reads),(a.bytes/1048576).toFixed(2)]);}
-  $("capacity-note").textContent=capacity.year+" · "+fmt(capacity.records.length)+" named accounts · "+fmt(capacity.vacant)+" vacant excluded · "+fmt(capacity.records.length-e.ready)+" incomplete manifests. "+(e.ready!==capacity.records.length?"Do not rely on this incomplete forecast.":e.projected>50000?"Projected load exceeds Spark daily reads.":e.projected>40000?"Limited headroom; stagger onboarding and avoid repeated full downloads.":"Within the modeled allowance; actual usage must still be monitored.")+" No employee account or sales document changed.";
+  $("capacity-note").textContent=capacity.year+" · "+fmt(capacity.records.length)+" active accounts · "+fmt(capacity.inactive)+" inactive profiles preserved · "+fmt(capacity.records.length-e.ready)+" incomplete manifests. "+(e.ready!==capacity.records.length?"Do not rely on this incomplete forecast.":e.projected>50000?"Projected load exceeds Spark daily reads.":e.projected>40000?"Limited headroom; stagger onboarding and avoid repeated full downloads.":"Within the modeled allowance; actual usage must still be monitored.")+` Worker estimates apply to the current Cloud Shell polling service; first-password submissions, retries and request-status polling are additional. This is a planning scenario, not measured billing. No employee account or sales document changed.`;
  }catch(e){$("capacity-note").textContent=e.message;}
 }
 async function scanCapacity(){
@@ -75,25 +78,25 @@ async function scanCapacity(){
  try{
   const [users,master,release]=await Promise.all([getDocsFromServer(collection(db,"users")),getDocFromServer(doc(db,"masterData","staging-"+year)),getDocFromServer(doc(db,"system","distribution-"+year))]);
   const m=master.data(),r=release.data();if(!m||!r||m.schema!==1||m.year!==year||r.schema!==1||r.year!==year||r.sourceRevision!==m.revision||r.accounts!==users.size)throw Error("The selected release is missing or out of sync.");
-  const profiles=users.docs.map(s=>s.data()),named=profiles.filter(p=>!isVacant(p)),records=[];
+  const profiles=users.docs.map(s=>s.data()),named=profiles.filter(p=>p.active===true),records=[];
   for(let i=0;i<named.length;i+=8){
    if(auth.currentUser?.uid!==ADMIN_UID)throw Error("Administrator session changed.");
    const group=await Promise.all(named.slice(i,i+8).map(async p=>{
     const result={role:p.role,ready:false,reads:0,checks:0,bytes:0};
     try{
      const snapshot=await getDocFromServer(doc(db,"userData",p.uid,"years",year)),d=snapshot.data();
-     if(!d||d.schema!==1||d.year!==year||d.sourceRevision!==m.revision||!matchesAccessScope(d,p)||!d.days||!Number.isSafeInteger(d.ownRows)||d.ownRows<=0)return result;
+     if(!d||d.schema!==1||d.year!==year||d.sourceRevision!==m.revision||!matchesAccessScope(d,p)||!d.days||!Number.isSafeInteger(d.ownRows)||d.ownRows<0)return result;
      const days=Object.values(d.days);
-     if(!days.length||days.some(x=>!Number.isSafeInteger(x.chunks)||x.chunks<1||!Number.isSafeInteger(x.bytes)||x.bytes<1))return result;
+     if((!days.length&&(d.ownRows!==0||(d.comparisonRows??0)!==0))||days.some(x=>!Number.isSafeInteger(x.chunks)||x.chunks<1||!Number.isSafeInteger(x.bytes)||x.bytes<1))return result;
      const y=new Set([...allowedYears(p),year]).size,chunks=days.reduce((n,x)=>n+x.chunks,0),bytes=days.reduce((n,x)=>n+x.bytes,0);
      return {...result,ready:true,reads:chunks*3+25+8*y,checks:2+2*y,bytes};
     }catch{return result;}
    }));
    records.push(...group);
-   $("capacity-note").textContent="Scanned "+records.length+" / "+named.length+" named accounts…";
+   $("capacity-note").textContent="Scanned "+records.length+" / "+named.length+" active accounts…";
   }
   if(auth.currentUser?.uid!==ADMIN_UID)return;
-  capacity={year,records,vacant:profiles.length-named.length};renderCapacity();status("Read-only capacity scan complete. No sales or account changes.");
+  capacity={year,records,inactive:profiles.length-named.length};renderCapacity();status("Read-only capacity scan complete. No sales or account changes.");
  }catch(e){$("capacity-note").textContent=e.message;status("Capacity scan stopped: "+e.message,true);}finally{setBusy(false);}
 }
 $("capacity-scan").addEventListener("click",scanCapacity);

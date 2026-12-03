@@ -1,3 +1,4 @@
+import {FirstPasswordWorker} from "./first-password-worker.js?v=1";
 import {createApi,scopes,identityOf} from "./management-api.js";
 import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=20261203-unified";
 const $=id=>document.getElementById(id),origin="https://dad-sales-50d3a.web.app";
@@ -11,6 +12,7 @@ const operations={
  suspend:["Suspend account","Immediately removes sales access and disables Authentication. Keeps the profile and historical sales."],
  delete:["Delete account","Permanently deletes the disabled Authentication identity and employee profile. Historical sales remain; the account ID cannot be reused."]
 };
+let passwordWorker;
 let authorization=null,expires=0,busy=false,writing=false,profiles=[],selected=null,lock=null,directory=[],requests=[],directoryIssue="",configured=false,editingClient=false;
 const api=createApi(()=>authorization&&Date.now()<expires?authorization:null);
 const status=(message,tone="")=>{$("status").textContent=message;$("status").dataset.state=tone;};
@@ -37,6 +39,7 @@ function sessionDisplay(){
 function controls(){
  const online=connected(),blocked=locked()||!!directoryIssue;
  sessionDisplay();
+ if($("password-service-start")){const running=!!passwordWorker?.running;$("password-service-start").disabled=busy||!online||running||Date.now()+120000>=expires;$("password-service-stop").disabled=busy||!running;}
  $("connect").disabled=busy;$("disconnect").hidden=!online;$("disconnect").disabled=busy;
  $("client-settings").hidden=online||(configured&&!editingClient);
  $("client-toggle").hidden=online||!configured;$("client-toggle").disabled=busy;
@@ -55,7 +58,7 @@ function options(el,items,first){
 }
 function renderMetrics(){
  const pending=requests.filter(r=>!["completed","cancelled"].includes(r.status)).length;
- $("metrics").replaceChildren(...[["Employee profiles",profiles.length],["Active data access",profiles.filter(p=>p.active).length],["Inactive data access",profiles.filter(p=>!p.active).length],["Outstanding requests",pending]].map(([label,value])=>{const card=node("div",undefined,"um-kpi");card.append(node("span",label),node("strong",value.toLocaleString("en-US")));return card;}));
+ $("metrics").replaceChildren(...[["Employee profiles",profiles.length],["Enabled accounts",profiles.filter(p=>p.active).length],[`Personal password pending`,profiles.filter(p=>p.active&&p.passwordChangeRequired===true).length],["Inactive data access",profiles.filter(p=>!p.active).length],["Outstanding requests",pending]].map(([label,value])=>{const card=node("div",undefined,"um-kpi");card.append(node("span",label),node("strong",value.toLocaleString("en-US")));return card;}));
 }
 function render(){
  const q=$("search").value.trim().toLocaleLowerCase(),role=$("role-filter").value,team=$("team-filter").value,access=$("access-filter").value,rows=$("rows");rows.replaceChildren();
@@ -112,7 +115,7 @@ async function hideNames(){
  }catch(e){status(e.message,"error");}finally{writing=false;busy=false;controls();}
 }
 function clearSecrets(){$("new-password").value=$("confirm-password").value="";$("show-password").checked=false;$("new-password").type=$("confirm-password").type="password";}
-function disconnect(message="Disconnected. Authorize Google to manage accounts."){authorization=null;expires=0;profiles=[];selected=null;lock=null;directory=[];requests=[];directoryIssue="";clearSecrets();if($("confirmation").open)$("confirmation").close();if($("editor").open)$("editor").close();for(const id of ["rows","requests","metrics","current-profile"])$(id).replaceChildren();controls();status(message);}
+function disconnect(message="Disconnected. Authorize Google to manage accounts."){passwordWorker?.abandon();authorization=null;expires=0;profiles=[];selected=null;lock=null;directory=[];requests=[];directoryIssue="";clearSecrets();if($("confirmation").open)$("confirmation").close();if($("editor").open)$("editor").close();for(const id of ["rows","requests","metrics","current-profile"])$(id).replaceChildren();controls();status(message);}
 function updateEditor(){
  const op=$("operation").value,profile=["create","edit","replace"].includes(op),password=["create","replace","password"].includes(op);
  $("impact").textContent=operations[op][1];$("profile-fields").hidden=!profile;$("password-fields").hidden=!password;
@@ -139,13 +142,22 @@ function confirmAction(title,message){
   dialog.addEventListener("close",()=>resolve(result),{once:true});dialog.showModal();$("confirm-no").focus();
  });
 }
+passwordWorker=new FirstPasswordWorker(api,{
+ authorized:()=>connected()&&expires>Date.now()+90000,
+ paused:()=>busy,
+ onState:(state,message)=>{$(`password-service-status`).textContent=message;$(`password-service-status`).dataset.state=state;controls();},
+ onBusy:value=>{busy=value;writing=value;controls();},
+ onComplete:result=>{profiles=profiles.map(p=>p.uid===result.uid?{...p,passwordChangeRequired:false,...(Number.isSafeInteger(result.credentialsValidAfter)?{credentialsValidAfter:result.credentialsValidAfter}:{})}:p);renderMetrics();render();}
+});
+$(`password-service-start`).onclick=()=>{if(!busy)void passwordWorker.start().catch(()=>{});};
+$(`password-service-stop`).onclick=()=>{if(!busy)void passwordWorker.stop().catch(error=>{$(`password-service-status`).textContent=error.message;});};
 $("connect").addEventListener("click",()=>{
  if(busy)return;
  if(location.origin!==origin||window.top!==window.self){status("Administration is available only on the isolated Firebase Hosting origin.","error");return;}
  const clientId=$("client").value.trim();
  if(!validClient(clientId)){status("Enter the public OAuth web client ID.","error");return;}
  if(!window.google?.accounts?.oauth2){status("Google authorization library unavailable. Refresh the page.","error");return;}
- busy=true;authorization=null;controls();status("Waiting for Google authorization…");
+ busy=true;controls();status("Waiting for Google authorization…");
  try{
   const client=google.accounts.oauth2.initTokenClient({client_id:clientId,scope:scopes.join(" "),include_granted_scopes:false,callback:async response=>{
    try{
@@ -162,7 +174,7 @@ $("connect").addEventListener("click",()=>{
   client.requestAccessToken({prompt:configured&&!editingClient?"":"select_account"});
  }catch(e){busy=false;disconnect();status("Could not open the Google authorization window.","error");}
 });
-$("disconnect").addEventListener("click",()=>{if(!busy)disconnect();});
+$("disconnect").addEventListener("click",async()=>{if(busy)return;if(passwordWorker.running)await passwordWorker.stop();disconnect();});
 $("refresh").addEventListener("click",async()=>{if(busy)return;busy=true;controls();try{await refresh();}catch(e){status(e.message,"error");}finally{busy=false;controls();}});
 $("create").onclick=()=>open(null);$("search").addEventListener("input",render);for(const id of ["role-filter","team-filter","access-filter"])$(id).addEventListener("change",render);$("clear-filters").onclick=()=>{for(const id of ["search","role-filter","team-filter","access-filter"])$(id).value="";render();};$("request-filter").addEventListener("change",renderRequests);$("hide-inactive").onclick=hideNames;$("client-toggle").onclick=()=>{if(busy||connected())return;editingClient=!editingClient;controls();if(editingClient)$("client").focus();};
 $("operation").addEventListener("change",updateEditor);
@@ -189,8 +201,9 @@ $("edit-form").addEventListener("submit",async e=>{
   if(String(err.message).includes("REVIEW REQUIRED")){lock={status:"needs_review"};$("editor").close();}
  }finally{password=null;writing=false;busy=false;controls();}
 });
+window.addEventListener(`focus`,()=>passwordWorker?.wake());
 window.addEventListener("beforeunload",e=>{if(writing){e.preventDefault();e.returnValue="";}});
-window.addEventListener("pagehide",()=>{authorization=null;expires=0;clearSecrets();$("registry").hidden=true;});
+window.addEventListener("pagehide",()=>{passwordWorker?.abandon();authorization=null;expires=0;clearSecrets();$("registry").hidden=true;});
 window.addEventListener("pageshow",e=>{if(e.persisted&&!busy)disconnect();});
 setInterval(()=>{if(authorization&&Date.now()>=expires&&!busy)disconnect("Authorization expired. Authorize Google again.");else sessionDisplay();},1000);
 try{$("client").value=localStorage.getItem("dad-admin-public-client-id")||"";}catch{}
