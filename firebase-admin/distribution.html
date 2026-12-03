@@ -6,7 +6,8 @@
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {toCenter, adminLogout, protectBackNavigation} from "./admin-session.js?v=2";
+import {toCenter, adminLogout, protectBackNavigation} from "./admin-session.js?v=6";
+import {premiumConfirm} from "../premium-dialog.js?v=1";
 import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {accessScope,scopeKey,matchesAccessScope} from "./scope.js?v=1";
 import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=1";
@@ -14,7 +15,7 @@ const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-s
 const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32",app=initializeApp(config,"dad-sales-admin"),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true}),fmt=n=>new Intl.NumberFormat("en-US").format(n);
 const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]),cols=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"],CHUNK=300000;
-let busy=false,plan=null;
+let busy=false,publishing=false,plan=null;
 const admin=()=>auth.currentUser?.uid===ADMIN;
 function requireAdmin(){if(!admin())throw Error(`Administrator authentication required.`)}
 function status(s,error=false){$("status").textContent=s;$("status").classList.toggle("error",error)}
@@ -39,7 +40,7 @@ function render(p){$("results").hidden=false;$("metrics").replaceChildren();for(
 let leavingAdmin=false;
 protectBackNavigation();
 document.querySelector(`.admin-back`).addEventListener(`click`,e=>{if(busy)e.preventDefault()});
-window.addEventListener(`beforeunload`,e=>{if(busy){e.preventDefault();e.returnValue=``}});
+window.addEventListener(`beforeunload`,e=>{if(publishing){e.preventDefault();e.returnValue=``}});
 await setPersistence(auth,browserSessionPersistence);
 onAuthStateChanged(auth,async u=>{if(!u){$("admin").hidden=true;toCenter(leavingAdmin?null:"distribution.html");return}if(u.uid!==ADMIN){await signOut(auth);status(`Access denied.`,true);return}$("login").hidden=!!u;$("admin").hidden=!u;reset();if(u){busy=true;controls();try{await years();status(`Select a year and analyze distribution. No employee access will be enabled.`)}catch(e){status(e.message,true)}finally{busy=false;controls()}}else{$("pw").value="";status(`Sign in with the Firebase administrator account.`);controls()}});
 $("form").addEventListener("submit",async e=>{e.preventDefault();busy=true;controls();try{await signInWithEmailAndPassword(auth,"Basel.ghanem@dadgroup.com",$("pw").value);if(!admin()){await signOut(auth);throw Error(`Access denied.`)}}catch(e){status(e.code||e.message,true)}finally{$("pw").value="";busy=false;controls()}});
@@ -94,8 +95,9 @@ $("analyze").addEventListener("click",async()=>{
  }catch(e){reset();status(`Analysis failed: ${e.message}`,true)}finally{busy=false;$("progress").hidden=true;controls()}
 });
 $("publish").addEventListener("click",async()=>{
- if(!plan||busy||!confirm(`Publish ${fmt(plan.writes)} estimated writes to inactive user staging for ${plan.year}? Confirm adequate remaining daily quota in Firebase.`))return;
- const p=plan;busy=true;controls();
+ if(!plan||busy)return;
+ const p=plan;if(!await premiumConfirm(`Publish ${fmt(p.writes)} estimated writes to inactive user staging for ${p.year}? Confirm adequate remaining daily quota in Firebase.`,{title:"Publish employee distribution",accept:"Publish"}))return;
+ if(busy||plan!==p)return;publishing=true;busy=true;controls();
  try{
  requireAdmin();if(p.writes>15000)throw Error(`Exceeds the conservative 15,000-write staging threshold. Do not proceed without a quota-aware migration plan.`);
  const live=await getDocFromServer(master(p.year));if(live.data()?.revision!==p.masterRevision)throw Error(`Master changed. Analyze again.`);
@@ -115,6 +117,6 @@ $("publish").addEventListener("click",async()=>{
   tx.set(distribution(p.year),{schema:1,year:p.year,revision,sourceRevision:p.masterRevision,accounts:p.users.length,publishedAt:serverTimestamp()});
  });
  reset();status(`USER STAGING PUBLISHED\nYear: ${p.year}\nAccounts: ${p.users.length}\nVerified user chunks: ${todo.length}\nEstimated writes: ${p.writes}\nEmployee profiles remain inactive. No live dashboard changed.`);
- }catch(e){plan=null;status(`Distribution incomplete: ${e.message}\nRe-analyze before retrying. Unreferenced uploaded chunks may remain; employee access is still inactive.`,true)}finally{busy=false;$("progress").hidden=true;controls()}
+ }catch(e){plan=null;status(`Distribution incomplete: ${e.message}\nRe-analyze before retrying. Unreferenced uploaded chunks may remain; employee access is still inactive.`,true)}finally{publishing=false;busy=false;$("progress").hidden=true;controls()}
 });
 </script></body></html>
