@@ -18,7 +18,8 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {analyzeDaily,publishDaily} from "./daily-update.js?v=20261202-hierarchy";
-import {safeReturn, adminLogout, protectBackNavigation} from "./admin-session.js?v=5";
+import {safeReturn, adminLogout, protectBackNavigation} from "./admin-session.js?v=6";
+import {premiumConfirm} from "../premium-dialog.js?v=1";
 import {getFirestore,doc,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32";
@@ -30,8 +31,8 @@ const enc=new TextEncoder();
 const columns=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
 const required=["MR","Cust No","Cust Name","Area Name","Transaction Date","Team","Item Name","Product Group","Value","Units"];
 const CHUNK=300000;
-let plan=null,busy=false,uploadMode="master";
-window.addEventListener("beforeunload",e=>{if(busy){e.preventDefault();e.returnValue=""}});
+let plan=null,busy=false,publishing=false,uploadMode="master";
+window.addEventListener("beforeunload",e=>{if(publishing){e.preventDefault();e.returnValue=""}});
 const authorized=()=>auth.currentUser?.uid===ADMIN;
 const assertAdmin=()=>{if(!authorized())throw Error(`Administrator authentication required.`)};
 const fmt=n=>new Intl.NumberFormat("en-US").format(n);
@@ -142,19 +143,22 @@ $("publish").addEventListener("click",async()=>{
  if(uploadMode==="daily"){
   const d=p.daily;if(!d||!d.writes)return;
   const removed=p.changes.filter(c=>c.kind==="Removed").length;
-  if(!confirm(`Publish the complete ${p.year} workbook and update ${d.users.length} employee datasets? Estimated writes: ${fmt(d.writes)}. Removed master days: ${removed}. Verify remaining Firebase quota. No account is activated.`))return;
-  if(removed&&!confirm(`WARNING: ${removed} previously published dates are absent from this workbook. Confirm that removing those dates is intentional.`))return;
-  busy=true;controls();
+  if(!await premiumConfirm(`Publish the complete ${p.year} workbook and update ${d.users.length} employee datasets? Estimated writes: ${fmt(d.writes)}. Removed master days: ${removed}. Verify remaining Firebase quota. No account is activated.`,{title:"Publish daily sales",accept:"Publish"}))return;
+  if(busy||plan!==p)return;
+  if(removed&&!await premiumConfirm(`WARNING: ${removed} previously published dates are absent from this workbook. Confirm that removing those dates is intentional.`,{title:"Confirm removed dates",tone:"danger",accept:"Remove dates"}))return;
+  if(busy||plan!==p)return;
+  publishing=true;busy=true;controls();
   try{
    const result=await publishDaily({db,plan:d,assertAdmin,status});
    clearPlan();
    status(`DAILY RELEASE PUBLISHED\nYear: ${p.year}\nTransactions: ${fmt(p.rows)}\nAccounts: ${d.users.length}\nVerified changed chunks: ${fmt(result.verified)}\nEstimated writes: ${fmt(result.writes)}\nExisting access approvals remain unchanged. Old unreferenced chunks are retained pending cleanup.`);
   }catch(e){plan=null;status(`Daily release stopped: ${e.message}\nAnalyze again before retrying. A failed final commit may require checking the release status. Unreferenced chunks may remain.`,true)}
-  finally{busy=false;controls()}
+  finally{publishing=false;busy=false;controls()}
   return;
  }
- if(!confirm(`Publish ${p.changes.length} changed days to administrator-only staging for ${p.year}? Employees will not gain access.`))return;
- busy=true;controls();
+ if(!await premiumConfirm(`Publish ${p.changes.length} changed days to administrator-only staging for ${p.year}? Employees will not gain access.`,{title:"Publish staging data",accept:"Publish"}))return;
+ if(busy||plan!==p)return;
+ publishing=true;busy=true;controls();
  try{
   assertAdmin();const current=await getDocFromServer(manifestRef(p.year));if((current.exists()?current.data().revision:null)!==p.base)throw Error(`Another publication changed this year. Re-analyze the workbook.`);
   if(p.writes>15000)throw Error(`Write estimate exceeds this tool's safety threshold.`);
@@ -176,6 +180,6 @@ $("publish").addEventListener("click",async()=>{
    tx.set(ref,{schema:1,columns,revision,year:p.year,days:p.days,rows:p.rows,totalValue:p.totalValue,totalUnits:p.totalUnits,sourceBytes:p.sourceBytes,publishedAt:serverTimestamp()})
   });
   clearPlan();status(`STAGING PUBLISHED\nYear: ${p.year}\nRows: ${fmt(p.rows)}\nChanged days: ${p.changes.length}\nVerified chunks: ${verified}\nEmployee access remains unchanged. Old, unreferenced chunks are retained pending cleanup.`)
- }catch(e){status(`Publication did not complete: ${e.message}\nPreviously published manifest remains unchanged unless the final commit already succeeded. Re-analyze before retrying.`,true);plan=null}finally{busy=false;controls()}
+ }catch(e){status(`Publication did not complete: ${e.message}\nPreviously published manifest remains unchanged unless the final commit already succeeded. Re-analyze before retrying.`,true);plan=null}finally{publishing=false;busy=false;controls()}
 });
 </script><script>(()=>{const field=document.getElementById(`password`),button=document.getElementById(`password-toggle`),slash=document.getElementById(`eye-slash`);function setVisible(visible){field.type=visible?`text`:`password`;button.setAttribute(`aria-pressed`,String(visible));const label=visible?`Hide password`:`Show password`;button.setAttribute(`aria-label`,label);button.title=label;slash.toggleAttribute(`hidden`,!visible)}button.addEventListener(`click`,()=>{setVisible(field.type===`password`);field.focus({preventScroll:true})});document.getElementById(`loginForm`).addEventListener(`submit`,()=>setVisible(false));window.addEventListener(`pagehide`,()=>setVisible(false))})();</script></body></html>
