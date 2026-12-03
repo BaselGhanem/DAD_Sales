@@ -1,7 +1,8 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,query,orderBy,limit,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {ADMIN_APP_NAME,ADMIN_UID,toCenter,protectBackNavigation,adminLogout,showStartupError} from "./admin-session.js?v=3";
+import {ADMIN_APP_NAME,ADMIN_UID,toCenter,protectBackNavigation,adminLogout,showStartupError} from "./admin-session.js?v=6";
+import {premiumConfirm} from "../premium-dialog.js?v=1";
 import {suspendSalesAccess,restoreSalesAccess} from "./access-control.js?v=2";
 import {bridgeStatus,queuePasswordReset,waitPasswordReset} from "./password-reset.js?v=2";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
@@ -10,7 +11,7 @@ const $=id=>document.getElementById(id);
 const roles=new Map([["rep","Medical Representative"],["supervisor","Supervisor"],["chronic","Business Unit Chronic"],["anti-infective","Business Unit Anti Infective"],["country-manager","Country Manager"]]);
 const operations=new Map([["create","Create account"],["profile","Correct name / change role or team"],["replace","Replace employee"],["password","Reset password (legacy request)"],["password-direct","Set new password"],["suspend-access","Suspend sales access now"],["deactivate","Disable Authentication (request)"],["restore-access","Restore suspended sales access now"],["reactivate","Enable Authentication (request)"],["delete","Delete account"]]);
 const requestCollection=collection(db,"system","user-management","requests");
-let directory=[],profiles=[],requests=[],selected=null,busy=false,leaving=false,loadToken=0;
+let directory=[],profiles=[],requests=[],selected=null,busy=false,writing=false,leaving=false,loadToken=0;
 function assertAdmin(){if(auth.currentUser?.uid!==ADMIN_UID)throw Error("Administrator session required.")}
 function status(message,error=false){$("status").textContent=message;$("status").classList.toggle("error",error)}
 function setBusy(value){busy=value;for(const id of ["refresh","hide-inactive","new-user","logout","submit-request","cancel-dialog","close-dialog"])$(id).disabled=value;document.querySelectorAll(".um-row-btn").forEach(b=>b.disabled=value)}
@@ -38,13 +39,13 @@ selectOptions($("operation"),p?[...operations].filter(([k])=>k!=="create"&&k!=="
 function errorDialog(e){$("dialog-error").textContent=e.message||String(e);$("dialog-error").hidden=false}
 function proposedProfile(){const name=$("name").value.trim(),role=$("edit-role").value,team=$("edit-team").value.trim(),assigned=[...new Set($("edit-teams").value.split(/\r?\n/).map(t=>t.trim()).filter(Boolean))];if(!name||!roles.has(role))throw Error("A name and supported role are required.");if(role==="supervisor"&&!team)throw Error("A supervisor requires a primary team.");if(["chronic","anti-infective"].includes(role)&&!assigned.length)throw Error("A business unit requires at least one assigned team.");return {name,role,team,teams:assigned}}
 function newId(){const v=$("new-id").value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(v))throw Error("Use a unique ID of 2–64 letters, digits, underscores or hyphens.");if(profiles.some(p=>p.id===v||p.uid==="dad-"+v))throw Error("This account ID already exists.");return v}
-$("request-form").addEventListener("submit",async e=>{e.preventDefault();if(busy)return;let op=$("operation").value;try{assertAdmin();if(!operations.has(op)||(!selected&&op!=="create")||(selected&&op==="create"))throw Error("Invalid operation.");const reason=$("reason").value.trim();if(!reason)throw Error("Enter a reason for the request.");
+$("request-form").addEventListener("submit",async e=>{e.preventDefault();if(busy)return;setBusy(true);let op=$("operation").value;try{assertAdmin();if(!operations.has(op)||(!selected&&op!=="create")||(selected&&op==="create"))throw Error("Invalid operation.");const reason=$("reason").value.trim();if(!reason)throw Error("Enter a reason for the request.");
 if(op==="password-direct"){
  if(!selected)throw Error("Select an employee.");
  let password=$("new-password").value;const again=$("confirm-password").value;
  if(password!==again)throw Error("Passwords do not match.");if(!/^[\x21-\x7e]{6,64}$/.test(password))throw Error("Use 6–64 characters without spaces.");
- if(!confirm("Set a new password for "+selected.name+" ("+selected.id+")? Existing sales sessions will be invalidated. Account status and permissions will remain unchanged."))return;
- setBusy(true);$("new-password").value=$("confirm-password").value="";$("show-password").checked=false;$("new-password").type=$("confirm-password").type="password";
+ if(!await premiumConfirm(`Set a new password for ${selected.name} (${selected.id})? Existing sales sessions will be invalidated. Account status and permissions will remain unchanged.`,{title:"Reset password",accept:"Set password"}))return;
+ writing=true;setBusy(true);$("new-password").value=$("confirm-password").value="";$("show-password").checked=false;$("new-password").type=$("confirm-password").type="password";
  let id;
  try{id=await queuePasswordReset({db,auth,expected:selected,password,reason});}finally{password="";}
  $("dialog-error").hidden=true;$("bridge-status").textContent="Encrypted request sent. Waiting for trusted execution…";
@@ -57,28 +58,28 @@ if(op==="password-direct"){
 }
 if(op==="restore-access"){
  if(!selected||selected.active!==false)throw Error("Select a previously suspended employee.");
- if(!confirm("Restore previously approved sales access for "+selected.name+" ("+selected.id+")? The login name will become visible. Authentication state will not be changed. Fresh sign-in required."))return;
- setBusy(true);const result=await restoreSalesAccess({db,auth,expected:selected,reason});$("editor").close();await load();status("Sales access restored. Fresh sign-in required. Authentication status unchanged. Audit: "+result.requestId);return;
+ if(!await premiumConfirm(`Restore previously approved sales access for ${selected.name} (${selected.id})? The login name will become visible. Authentication state will not be changed. Fresh sign-in required.`,{title:"Restore sales access",accept:"Restore access"}))return;
+ writing=true;setBusy(true);const result=await restoreSalesAccess({db,auth,expected:selected,reason});$("editor").close();await load();status("Sales access restored. Fresh sign-in required. Authentication status unchanged. Audit: "+result.requestId);return;
 }
 if(op==="suspend-access"){
  if(!selected||selected.active!==true)throw Error("Select an active employee.");
- if(!confirm("Suspend sales access for "+selected.name+" ("+selected.id+") now? The employee will be removed from the login directory. Authentication credentials and historical sales will not be deleted."))return;
- setBusy(true);
+ if(!await premiumConfirm(`Suspend sales access for ${selected.name} (${selected.id}) now? The employee will be removed from the login directory. Authentication credentials and historical sales will not be deleted.`,{title:"Suspend sales access",tone:"danger",accept:"Suspend access"}))return;
+ writing=true;setBusy(true);
  const result=await suspendSalesAccess({db,auth,expected:selected,reason});
  $("editor").close();await load();
  status("Sales access suspended and login name hidden. Audit recorded: "+result.requestId+". Authentication status unchanged.");
  return;
 }
 const proposal=["create","profile","replace"].includes(op)?proposedProfile():null;const id=["create","replace"].includes(op)?newId():selected.id;const uid=["create","replace"].includes(op)?"dad-"+id:selected.uid;const before=selected?{uid:selected.uid,id:selected.id||"",name:selected.name||"",role:selected.role||"",team:selected.team||"",teams:Array.isArray(selected.teams)?selected.teams:[],active:selected.active===true?true:selected.active===false?false:null}:null;
-setBusy(true);const ref=doc(requestCollection);await runTransaction(db,async tx=>{assertAdmin();if(before){const current=await tx.get(doc(db,"users",before.uid));if(!current.exists())throw Error("The selected profile no longer exists.");const p=current.data();if(p.name!==before.name||p.role!==before.role||(p.team||"")!==before.team||JSON.stringify(p.teams||[])!==JSON.stringify(before.teams)||p.active!==before.active)throw Error("The selected profile changed. Refresh and try again.");}if(["create","replace"].includes(op)){const candidate=await tx.get(doc(db,"users",uid));if(candidate.exists())throw Error("This account ID already exists in Firebase.");}
+writing=true;setBusy(true);const ref=doc(requestCollection);await runTransaction(db,async tx=>{assertAdmin();if(before){const current=await tx.get(doc(db,"users",before.uid));if(!current.exists())throw Error("The selected profile no longer exists.");const p=current.data();if(p.name!==before.name||p.role!==before.role||(p.team||"")!==before.team||JSON.stringify(p.teams||[])!==JSON.stringify(before.teams)||p.active!==before.active)throw Error("The selected profile changed. Refresh and try again.");}if(["create","replace"].includes(op)){const candidate=await tx.get(doc(db,"users",uid));if(candidate.exists())throw Error("This account ID already exists in Firebase.");}
 tx.set(ref,{schema:1,operation:op,status:"pending",targetUid:uid,targetId:id||"",targetName:proposal?.name||before?.name||"",previous:before,proposed:proposal,reason,requestedBy:auth.currentUser.uid,createdAt:serverTimestamp()});});
-$("editor").close();await load();status("Lifecycle request queued. No employee account or access permission was changed.");}catch(e){errorDialog(e)}finally{setBusy(false)}});
-async function cancelRequest(r){if(busy||!confirm("Cancel this pending lifecycle request?"))return;try{assertAdmin();setBusy(true);await runTransaction(db,async tx=>{const ref=doc(requestCollection,r.requestId),snap=await tx.get(ref);if(!snap.exists()||snap.data().status!=="pending")throw Error("Request is no longer pending.");tx.update(ref,{status:"cancelled",cancelledAt:serverTimestamp(),cancelledBy:auth.currentUser.uid,...(snap.data().operation==="password-direct"?{ciphertext:null}:{})})});await load();status("Request cancelled. Employee accounts are unchanged.")}catch(e){status(e.message,true)}finally{setBusy(false)}}
+$("editor").close();await load();status("Lifecycle request queued. No employee account or access permission was changed.");}catch(e){errorDialog(e)}finally{writing=false;setBusy(false)}});
+async function cancelRequest(r){if(busy)return;setBusy(true);try{assertAdmin();if(!await premiumConfirm(`Cancel this pending lifecycle request?`,{title:"Cancel request",accept:"Cancel request",cancel:"Keep request"}))return;writing=true;await runTransaction(db,async tx=>{const ref=doc(requestCollection,r.requestId),snap=await tx.get(ref);if(!snap.exists()||snap.data().status!=="pending")throw Error("Request is no longer pending.");tx.update(ref,{status:"cancelled",cancelledAt:serverTimestamp(),cancelledBy:auth.currentUser.uid,...(snap.data().operation==="password-direct"?{ciphertext:null}:{})})});await load();status("Request cancelled. Employee accounts are unchanged.")}catch(e){status(e.message,true)}finally{writing=false;setBusy(false)}}
 async function hideInactiveNames(){
  if(busy)return;
- if(!confirm("Remove inactive employee names from the Firebase sign-in directory? Profiles, sales data and Authentication accounts will not be modified."))return;
+ setBusy(true);
  try{
-  assertAdmin();setBusy(true);
+  assertAdmin();if(!await premiumConfirm(`Remove inactive employee names from the Firebase sign-in directory? Profiles, sales data and Authentication accounts will not be modified.`,{title:"Hide inactive names",accept:"Hide names"}))return;writing=true;
   const ref=doc(db,"loginDirectory","accounts");
   const removed=await runTransaction(db,async tx=>{
    assertAdmin();
@@ -99,12 +100,12 @@ async function hideInactiveNames(){
    return entries.length-kept.length;
   });
   await load();status("Removed "+removed+" inactive login names. No accounts or sales data changed.");
- }catch(e){status("Directory update stopped: "+e.message,true)}finally{setBusy(false)}
+ }catch(e){status("Directory update stopped: "+e.message,true)}finally{writing=false;setBusy(false)}
 }
 $("hide-inactive").addEventListener("click",hideInactiveNames);
 $("show-password").addEventListener("change",()=>{$("new-password").type=$("confirm-password").type=$("show-password").checked?"text":"password"});$("editor").addEventListener("close",()=>{$("new-password").value=$("confirm-password").value="";$("show-password").checked=false;$("new-password").type=$("confirm-password").type="password";});
 $("operation").addEventListener("change",updateEditor);$("new-user").addEventListener("click",()=>openEditor(null));for(const id of ["cancel-dialog","close-dialog"])$(id).addEventListener("click",()=>{if(!busy)$("editor").close()});$("editor").addEventListener("cancel",e=>{if(busy)e.preventDefault()});
 for(const id of ["search","role","team","access"])$(id).addEventListener(id==="search"?"input":"change",renderEmployees);$("clear-filters").addEventListener("click",()=>{for(const id of ["search","role","team","access"])$(id).value="";renderEmployees()});$("refresh").addEventListener("click",load);
 $("logout").addEventListener("click",async()=>{if(busy)return;leaving=true;setBusy(true);try{await adminLogout(auth)}catch(e){leaving=false;status(e.message,true);setBusy(false)}});
-document.querySelector(".admin-back").addEventListener("click",e=>{if(busy)e.preventDefault()});window.addEventListener("beforeunload",e=>{if(busy&&!leaving){e.preventDefault();e.returnValue=""}});protectBackNavigation();
+document.querySelector(".admin-back").addEventListener("click",e=>{if(busy)e.preventDefault()});window.addEventListener("beforeunload",e=>{if(writing&&!leaving){e.preventDefault();e.returnValue=""}});protectBackNavigation();
 try{await setPersistence(auth,browserSessionPersistence);onAuthStateChanged(auth,async user=>{if(user?.uid!==ADMIN_UID){++loadToken;$("workspace").hidden=true;profiles=[];requests=[];directory=[];$("employees").replaceChildren();$("requests").replaceChildren();if($("editor").open)$("editor").close();if(user)try{await signOut(auth)}catch(e){showStartupError(e);return}toCenter(leaving?null:"users.html");return}$("workspace").hidden=false;await load()},showStartupError)}catch(e){showStartupError(e)}
