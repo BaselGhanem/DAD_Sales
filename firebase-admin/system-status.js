@@ -20,11 +20,14 @@ async function load(){
  if(auth.currentUser?.uid!==ADMIN_UID||busy)return;
  const token=++generation;plan=null;setBusy(true);clear();$("hierarchy-year").replaceChildren();$("hierarchy-result").textContent="Read-only analysis first. Available while all employee profiles are inactive.";status("Reading annual release and account metadata…");
  try{
-  const [masters,users,directory]=await Promise.all([getDocsFromServer(collection(db,"masterData")),getDocsFromServer(collection(db,"users")),getDocFromServer(doc(db,"loginDirectory","accounts"))]);
+  const [masters,users,directory,passwordService]=await Promise.all([getDocsFromServer(collection(db,"masterData")),getDocsFromServer(collection(db,"users")),getDocFromServer(doc(db,"loginDirectory","accounts")),getDocFromServer(doc(db,`system`,`password-onboarding`))]);
   const years=masters.docs.filter(s=>/^staging-\d{4}$/.test(s.id)).map(s=>({year:s.id.slice(8),master:s.data()})).sort((a,b)=>b.year.localeCompare(a.year));
   if(years.length>100)throw Error("Unexpected annual manifest count.");
   const distributions=await Promise.all(years.map(y=>getDocFromServer(doc(db,"system","distribution-"+y.year))));
   if(token!==generation||auth.currentUser?.uid!==ADMIN_UID)return;
+  const service=passwordService.data();
+  const independent=service?.mode===`apps-script`&&service.status===`online`;
+  $("capacity-worker-hours").value=independent?`0`:`24`;
   const entries=directory.data()?.accounts;
   const active=users.docs.filter(s=>s.data().active===true).length;
   const passwordPending=users.docs.filter(s=>s.data().active===true&&s.data().passwordChangeRequired===true).length;
@@ -39,7 +42,7 @@ async function load(){
    row($("releases"),[year,fmt(valid?m.rows:NaN),fmt(valid?Object.keys(m.days).length:NaN),Number.isFinite(payload)?fmt(Math.ceil(payload/1024))+" KiB":"—",fmt(d?.accounts),date(d?.publishedAt||m.publishedAt),chip(!valid?"Review master":ok?"Aligned":d?"Review":"Pending",ok)]);
    row($("estimates"),[year,fmt(d?.masterChangedChunks),fmt(d?.changedChunks),fmt(d?.estimatedWrites),date(d?.publishedAt)]);
   }
-  for(const [label,value] of [["Employee profiles",fmt(users.size)],["Enabled accounts",fmt(active)],["Personal password pending",fmt(passwordPending)],["Sales access ready",fmt(active-passwordPending)],["Visible login names",Array.isArray(entries)?fmt(entries.length):"Unavailable"],["Aligned annual releases",aligned+" / "+years.length],["Master transactions",validTotals?fmt(totalRows):"Review"]]){
+  for(const [label,value] of [[`First-password service`,independent?`Independent endpoint`:(service?.status===`online`&&service.expiresAt>Date.now()/1000?`Temporary worker`:`Offline`)],["Employee profiles",fmt(users.size)],["Enabled accounts",fmt(active)],["Personal password pending",fmt(passwordPending)],["Sales access ready",fmt(active-passwordPending)],["Visible login names",Array.isArray(entries)?fmt(entries.length):"Unavailable"],["Aligned annual releases",aligned+" / "+years.length],["Master transactions",validTotals?fmt(totalRows):"Review"]]){
    const card=el("div",undefined,"um-kpi");card.append(el("span",label),el("strong",value));$("metrics").append(card);
   }
   if(!years.length)row($("releases"),["No annual manifests","—","—","—","—","—","Pending"]);

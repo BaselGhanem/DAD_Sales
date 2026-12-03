@@ -1,4 +1,4 @@
-import {currentEmployee,route,logout,submitFirstPassword} from "./source.js?v=6-onboarding";
+import {currentEmployee,route,logout,submitFirstPassword} from "./source.js?v=7-apps-script";
 const form=document.getElementById(`password-form`),status=document.getElementById(`status`),save=document.getElementById(`save`);
 let busy=false,user;
 document.getElementById(`logout`).onclick=()=>{if(!busy)void logout();};

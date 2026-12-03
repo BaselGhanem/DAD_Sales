@@ -82,6 +82,7 @@ export class FirstPasswordWorker{
    const [existing,lock]=await Promise.all([this.api.get(BRIDGE,true),this.api.get(LOCK,true)]);
    need(!lock||data(lock).status===`idle`,`Resolve the unfinished account operation before starting password setup.`);
    const b=data(existing);
+   need(b?.mode!==`apps-script`,`Independent password setup is active. No administration tab or Cloud Shell worker is required.`);
    need(!b||b.status!==`online`||b.expiresAt<=now(),`Another password setup service is online. Stop the Cloud Shell worker first, or wait for its heartbeat to expire.`);
    this.key=await createWorkerKey();
    await this.api.commit([write(BRIDGE,{schema:1,status:`online`,algorithm:`RSA-OAEP-3072-SHA256`,keyId:this.key.keyId,publicKey:this.key.publicKey,expiresAt:now()+120,runner:`oauth-admin-tab`},existing)]);

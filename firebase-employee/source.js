@@ -49,6 +49,7 @@ export async function submitFirstPassword(password,expected){
  if(!uid||uid!==p.uid||uid!==expected.uid||p.passwordChangeRequired!==true||!p.enrollmentId)throw Error(`Your enrollment session changed. Sign in again.`);
  if(password===`202600`||typeof password!==`string`||!/^[\x21-\x7e]{6,64}$/.test(password))throw Error(`Choose a different password with 6–64 characters and no spaces.`);
  const snap=await getDocFromServer(doc(db,`system`,`password-onboarding`)),b=snap.data();
+ if(b?.mode===`apps-script`){await submitAppsScriptPassword(password,p,b);password=``;return;}
  if(!b||b.status!==`online`||b.algorithm!==`RSA-OAEP-3072-SHA256`||!/^[a-f0-9]{32}$/.test(b.keyId||``)||!Number.isSafeInteger(b.expiresAt)||b.expiresAt<=Date.now()/1000+10||b.expiresAt>Date.now()/1000+180)throw Error(`Password setup is temporarily unavailable. Contact your administrator and try again.`);
  const bytes=Uint8Array.from(atob(b.publicKey),c=>c.charCodeAt(0));
  const key=await crypto.subtle.importKey(`spki`,bytes,{name:`RSA-OAEP`,hash:`SHA-256`},false,[`encrypt`]);
@@ -68,4 +69,30 @@ export async function submitFirstPassword(password,expected){
   await new Promise(resolve=>setTimeout(resolve,3000));
  }
  throw Error(`Your password request is awaiting verification. Sign out and try your new password before submitting another request.`);
+}
+
+
+async function submitAppsScriptPassword(password,p,service){
+ if(service.status!==`online`||service.project!==config.projectId||service.version!==1||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(service.url||``))throw Error(`Password setup service configuration is unavailable. Contact your administrator.`);
+ const user=auth.currentUser;if(user?.uid!==p.uid)throw Error(`Your session changed. Sign in again.`);
+ const token=await getIdTokenResult(user,true);
+ if(Date.now()/1000-Number(token.claims.auth_time)>850)throw Error(`Sign out and sign in again before setting your first password.`);
+ const requestId=crypto.randomUUID(),ref=doc(db,`system`,`password-onboarding`,`requests`,p.uid);
+ let body=JSON.stringify({schema:1,requestId,enrollmentId:p.enrollmentId,idToken:token.token,password});password=``;
+ // A simple HTTPS request avoids preflight. Completion is verified through our own Firestore document,
+ // never from an unreadable redirect or an opaque HTTP response.
+ try{await fetch(service.url,{method:`POST`,mode:`no-cors`,credentials:`omit`,redirect:`follow`,referrerPolicy:`no-referrer`,headers:{[`Content-Type`]:`text/plain;charset=UTF-8`},body,signal:AbortSignal.timeout(90000)});}
+ catch{/* A lost response does not prove failure; the conditional server commit may have succeeded. */}
+ finally{body=``;}
+ const deadline=Date.now()+90000;
+ while(Date.now()<deadline){
+  if(auth.currentUser?.uid!==p.uid)throw Error(`Your session changed. Sign in again.`);
+  const snap=await getDocFromServer(ref),r=snap.data();
+  if(r?.requestId===requestId&&r.enrollmentId===p.enrollmentId){
+   if(r.status===`completed`)return;
+   if(r.status===`needs_review`)throw Error(`Your password request needs administrator review. Sign out and contact your administrator.`);
+  }
+  await new Promise(resolve=>setTimeout(resolve,3000));
+ }
+ throw Error(`Password setup could not be verified. Sign out and try your new password before resubmitting. If setup is still required, contact your administrator.`);
 }

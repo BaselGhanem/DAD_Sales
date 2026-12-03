@@ -1,4 +1,4 @@
-import {getDirectory,currentEmployee,login,route,logout,roleNames} from "./source.js?v=6-onboarding";
+import {getDirectory,currentEmployee,login,route,logout,roleNames} from "./source.js?v=7-apps-script";
 const $=id=>document.getElementById(id),buttons=[...document.querySelectorAll("[data-role]")],single=new Set(["chronic","anti-infective","country-manager"]);
 let directory=[],role="",busy=false,trigger;
 const view=id=>["roles","auth","success"].forEach(x=>$(x).hidden=x!==id);
