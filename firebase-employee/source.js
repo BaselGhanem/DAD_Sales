@@ -1,7 +1,7 @@
 import {premiumAlert} from "../premium-dialog.js?v=1";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,onAuthStateChanged,signInWithEmailAndPassword,signOut,getIdTokenResult,updatePassword} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {getFirestore,doc,getDocFromServer} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {getFirestore,doc,getDocFromServer,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {listSalesYears,syncSalesYear,clearLocalSales} from "../firebase-admin/sales-sync.js?v=3";
 import {employeeReady,allowedYears,scopeKey} from "../firebase-admin/scope.js?v=1";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
@@ -14,11 +14,11 @@ const validRole=r=>Object.hasOwn(routes,r);
 const cacheEnabled=uid=>{try{return sessionStorage.getItem(CACHE_KEY)===uid}catch{return false}};
 function setCache(uid,enabled){try{if(enabled)sessionStorage.setItem(CACHE_KEY,uid);else sessionStorage.removeItem(CACHE_KEY)}catch{}}
 export async function getDirectory(){await boot;const snap=await getDocFromServer(doc(db,"loginDirectory","accounts"));const entries=snap.data()?.accounts;if(!Array.isArray(entries))throw Error("Account directory unavailable.");const seen=new Set();return entries.map(a=>{if(!a||!idPattern.test(a.id)||typeof a.name!=="string"||!a.name.trim()||!validRole(a.role)||seen.has(a.id.toLowerCase()))throw Error("Account directory requires administrator review.");seen.add(a.id.toLowerCase());return {id:a.id,name:a.name,role:a.role}}).sort((a,b)=>a.name.localeCompare(b.name,"ar")||a.id.localeCompare(b.id))}
-async function profile(forceRefresh=false){await boot;const u=auth.currentUser;if(!u)throw Error("Sign in is required.");const snap=await getDocFromServer(doc(db,"users",u.uid)),p=snap.data(),token=await getIdTokenResult(u,forceRefresh);if(auth.currentUser?.uid!==u.uid||!snap.exists()||p.uid!==u.uid||!idPattern.test(p.id)||p.uid!=="dad-"+p.id.toLowerCase()||!validRole(p.role)||!employeeReady(p)||!Number.isSafeInteger(p.credentialsValidAfter)||Number(token.claims.auth_time)<p.credentialsValidAfter||!Number.isFinite(Number(token.claims.auth_time))||!allowedYears(p).length)throw Error("Account not ready. Contact your administrator.");scopeKey(p);return p}
+async function profile(forceRefresh=false,allowPending=false){await boot;const u=auth.currentUser;if(!u)throw Error("Sign in is required.");const snap=await getDocFromServer(doc(db,"users",u.uid)),p=snap.data(),token=await getIdTokenResult(u,forceRefresh);if(auth.currentUser?.uid!==u.uid||!snap.exists()||p.uid!==u.uid||!idPattern.test(p.id)||p.uid!=="dad-"+p.id.toLowerCase()||!validRole(p.role)||!employeeReady(p)||!Number.isSafeInteger(p.credentialsValidAfter)||Number(token.claims.auth_time)<p.credentialsValidAfter||!Number.isFinite(Number(token.claims.auth_time))||!allowedYears(p).length)throw Error("Account not ready. Contact your administrator.");scopeKey(p);if(p.passwordChangeRequired===true&&!allowPending){location.replace(`onboarding.html`);throw Error(`Change your temporary password before loading sales.`);}return p}
 const options=p=>({db,auth,uid:p.uid,adminPreview:false});
-export async function currentEmployee(){await boot;if(!auth.currentUser)return null;return profile()}
-export async function login(entry,password,trust){await boot;const list=await getDirectory(),selected=list.find(a=>a.id===entry.id&&a.role===entry.role);if(!selected||!password)throw Error("Select an account and enter your password.");try{if(auth.currentUser)await signOut(auth);setCache("",false);await clearLocalSales().catch(()=>{throw Error("Previous local sales cache could not be cleared. Clear this site’s storage or use a private browser window.")});const c=await signInWithEmailAndPassword(auth,selected.id.toLowerCase()+"@dad-sales.invalid",password);const p=await profile();if(c.user.uid!==p.uid||p.id.toLowerCase()!==selected.id.toLowerCase()||p.role!==selected.role)throw Error("Account assignment changed. Contact your administrator.");const years=await listSalesYears(options(p));if(!years.length)throw Error("Sales data is not available yet.");setCache(p.uid,trust===true);return p}catch(e){setCache("",false);await signOut(auth).catch(()=>{});throw e}}
-export function route(p,year){if(!validRole(p.role))throw Error("Unsupported role.");const u=new URL(routes[p.role],location.href);if(year)u.searchParams.set("year",year);return u.href}
+export async function currentEmployee(){await boot;if(!auth.currentUser)return null;return profile(false,true)}
+export async function login(entry,password,trust){await boot;const list=await getDirectory(),selected=list.find(a=>a.id===entry.id&&a.role===entry.role);if(!selected||!password)throw Error("Select an account and enter your password.");try{if(auth.currentUser)await signOut(auth);setCache("",false);await clearLocalSales().catch(()=>{throw Error("Previous local sales cache could not be cleared. Clear this site’s storage or use a private browser window.")});const c=await signInWithEmailAndPassword(auth,selected.id.toLowerCase()+"@dad-sales.invalid",password);const p=await profile(false,true);if(c.user.uid!==p.uid||p.id.toLowerCase()!==selected.id.toLowerCase()||p.role!==selected.role)throw Error("Account assignment changed. Contact your administrator.");if(p.passwordChangeRequired!==true){const years=await listSalesYears(options(p));if(!years.length)throw Error("Sales data is not available yet.");}setCache(p.uid,trust===true);return p}catch(e){setCache("",false);await signOut(auth).catch(()=>{});throw e}}
+export function route(p,year){if(p.passwordChangeRequired===true)return new URL(`onboarding.html`,location.href).href;if(!validRole(p.role))throw Error("Unsupported role.");const u=new URL(routes[p.role],location.href);if(year)u.searchParams.set("year",year);return u.href}
 function conceal(){const d=document.getElementById("dashboard");if(d)d.hidden=true;for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close()}
 let leaving=false;
 export async function logout(){
@@ -36,8 +36,36 @@ export function monitorEmployee(initial,year,revision){let checking=false,last=D
 // Self-service: no old password is collected or retained. Firebase enforces recent authentication.
 export async function changeOwnPassword(next){
  const p=await profile(true),user=auth.currentUser;
- if(p.role!==`rep`||!user||user.uid!==p.uid)throw Error(`Password change is available to your signed-in representative account only.`);
+ if(!user||user.uid!==p.uid)throw Error(`Sign in to your own account to change your password.`);
+ if(next===`202600`)throw Error(`Choose a personal password different from the temporary password.`);
  if(typeof next!==`string`||next.length<6||next.length>64||/[^\x21-\x7e]/.test(next))throw Error(`Use 6–64 characters without spaces.`);
  if(leaving||auth.currentUser?.uid!==p.uid)throw Error(`Your session changed. Sign in again.`);
  await updatePassword(user,next);
+}
+
+// The browser cannot clear the first-login flag. Only the trusted worker can.
+export async function submitFirstPassword(password,expected){
+ const p=await profile(true,true),uid=auth.currentUser?.uid;
+ if(!uid||uid!==p.uid||uid!==expected.uid||p.passwordChangeRequired!==true||!p.enrollmentId)throw Error(`Your enrollment session changed. Sign in again.`);
+ if(password===`202600`||typeof password!==`string`||!/^[\x21-\x7e]{6,64}$/.test(password))throw Error(`Choose a different password with 6–64 characters and no spaces.`);
+ const snap=await getDocFromServer(doc(db,`system`,`password-onboarding`)),b=snap.data();
+ if(!b||b.status!==`online`||b.algorithm!==`RSA-OAEP-3072-SHA256`||!/^[a-f0-9]{32}$/.test(b.keyId||``)||!Number.isSafeInteger(b.expiresAt)||b.expiresAt<=Date.now()/1000+10||b.expiresAt>Date.now()/1000+180)throw Error(`Password setup is temporarily unavailable. Contact your administrator and try again.`);
+ const bytes=Uint8Array.from(atob(b.publicKey),c=>c.charCodeAt(0));
+ const key=await crypto.subtle.importKey(`spki`,bytes,{name:`RSA-OAEP`,hash:`SHA-256`},false,[`encrypt`]);
+ if(key.algorithm.modulusLength!==3072)throw Error(`Invalid password setup key.`);
+ const raw=new TextEncoder().encode(JSON.stringify({uid,enrollmentId:p.enrollmentId,keyId:b.keyId,password}));password=``;
+ let ciphertext;try{if(raw.length>318)throw Error(`Password request exceeds the encryption limit.`);const encrypted=await crypto.subtle.encrypt({name:`RSA-OAEP`},key,raw);ciphertext=btoa(String.fromCharCode(...new Uint8Array(encrypted)));}finally{raw.fill(0);}
+ const ref=doc(db,`system`,`password-onboarding`,`requests`,uid);
+ // Requests contain ciphertext only; no passwords or tokens enter logs/storage.
+ await setDoc(ref,{uid,enrollmentId:p.enrollmentId,keyId:b.keyId,ciphertext,status:`pending`,createdAt:serverTimestamp()});
+ const deadline=Date.now()+90000;
+ while(Date.now()<deadline){
+  if(auth.currentUser?.uid!==uid)throw Error(`Your session changed. Sign in again.`);
+  const r=(await getDocFromServer(ref)).data();
+  if(r?.enrollmentId!==p.enrollmentId)throw Error(`Password request changed. Contact your administrator.`);
+  if(r.status===`completed`)return;
+  if([`rejected`,`expired`,`needs_review`].includes(r.status))throw Error(r.status===`needs_review`?`Your request needs administrator review. Do not resubmit; sign out and contact your administrator.`:`Password setup was not completed. Please try again.`);
+  await new Promise(resolve=>setTimeout(resolve,3000));
+ }
+ throw Error(`Your password request is awaiting verification. Sign out and try your new password before submitting another request.`);
 }
