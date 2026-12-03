@@ -1,3 +1,4 @@
+import {premiumAlert} from "../premium-dialog.js?v=1";
 export function mountPasswordChange({user,changeOwnPassword,logout}) {
  if(user.role!==`rep`)return;
  const signout=document.getElementById(`logout`),header=signout?.parentElement;
@@ -21,8 +22,8 @@ export function mountPasswordChange({user,changeOwnPassword,logout}) {
   if(!/^[\x21-\x7e]{6,64}$/.test(next.value)){status.textContent=`Use 6–64 characters without spaces.`;return;}
   busy=true;save.disabled=cancel.disabled=next.disabled=again.disabled=show.disabled=true;save.textContent=`Saving…`;status.textContent=``;
   let changed=false;
-  try{await changeOwnPassword(next.value);changed=true;clear();dialog.close();alert(`Password changed. Please sign in with your new password.`);await logout();}
-  catch(err){next.value=again.value=``;if(changed){alert(`Password changed. Sign out and sign in again with your new password.`);return;}if(err?.code===`auth/requires-recent-login`){status.textContent=`For security, Firebase requires a recent sign-in. Sign out and sign in again, then change your password.`;}else if(err?.code===`auth/weak-password`||err?.code===`auth/password-does-not-meet-requirements`){status.textContent=`The password does not meet Firebase's password policy.`;}else{status.textContent=`Could not change password. Check your connection and session, then try again.`;}}
+  try{await changeOwnPassword(next.value);changed=true;clear();dialog.close();await premiumAlert(`Password changed. Please sign in with your new password.`,{title:`Password updated`,tone:`success`,accept:`Sign in again`});await logout();}
+  catch(err){next.value=again.value=``;if(changed){await premiumAlert(`Password changed. Sign out and sign in again with your new password.`,{title:`Password updated`,tone:`success`});return;}if(err?.code===`auth/requires-recent-login`){status.textContent=`For security, Firebase requires a recent sign-in. Sign out and sign in again, then change your password.`;}else if(err?.code===`auth/weak-password`||err?.code===`auth/password-does-not-meet-requirements`){status.textContent=`The password does not meet Firebase's password policy.`;}else{status.textContent=`Could not change password. Check your connection and session, then try again.`;}}
   finally{busy=false;save.disabled=cancel.disabled=next.disabled=again.disabled=show.disabled=false;save.textContent=`Save password`;}
  });
 }
