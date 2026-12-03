@@ -43,6 +43,8 @@ export async function suspendSalesAccess({db,auth,expected,reason}){
 export function restorationPlan(p,expected,entries){
  if(!p||p.uid!==expected.uid||p.id!==expected.id||p.uid!==`dad-${p.id}`||p.uid===ADMIN_UID||!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(p.id)||!roles.has(p.role)||scopeKey(p)!==scopeKey(expected))throw Error(`Employee identity or scope changed.`);
  if(p.active!==false||expected.active!==false||p.accessSuspendedBy!==ADMIN_UID||!p.accessSuspendedAt?.toMillis||p.accessSuspendedAt.toMillis()!==expected.accessSuspendedAt?.toMillis?.()||p.credentialsRotated!==true||!Number.isSafeInteger(p.credentialsValidAfter)||p.credentialsValidAfter!==expected.credentialsValidAfter)throw Error(`Only a previously suspended account with verified credential metadata can be restored here.`);
+ const rename=p.representativeRenameAt;
+ if(p.role==="rep"&&rename&&(!Number.isSafeInteger(rename.seconds)||!Number.isSafeInteger(p.renameCredentialBaseline)||p.credentialsValidAfter<=Math.max(rename.seconds,p.renameCredentialBaseline)))throw Error("Set a new password after the representative name change before restoring access.");
  const years=allowedYears(p);
  if(!years.length||JSON.stringify(years)!==JSON.stringify(allowedYears(expected)))throw Error(`No matching previously approved sales years.`);
  if(!Array.isArray(entries)||entries.length>=200)throw Error(`Invalid login directory.`);
