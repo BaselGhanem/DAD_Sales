@@ -1,4 +1,6 @@
 (() => {
+const script = document.currentScript;
+const workerURL = new URL("sw.js", script.src);
 let prompt;
 const standalone = () => matchMedia(`(display-mode: standalone)`).matches || navigator.standalone;
 const button = document.createElement(`button`);
@@ -16,7 +18,7 @@ button.onclick = async () => {
 };
 window.addEventListener(`appinstalled`,()=>{button.hidden=true;prompt=null});
 if(`serviceWorker` in navigator){
- const register=()=>navigator.serviceWorker.register(`./sw.js`,{updateViaCache:`none`}).catch(()=>{});
+ const register=()=>navigator.serviceWorker.register(workerURL,{updateViaCache:`none`}).catch(()=>{});
  if(document.readyState===`complete`)register();else window.addEventListener(`load`,register,{once:true});
 }
 })();
