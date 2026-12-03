@@ -100,7 +100,7 @@ async function cancelRequest(r){
  busy=true;controls();
  try{
   if(!await confirmAction("Cancel request","Cancel this pending request for "+(r.targetName||r.targetId||"the selected employee")+"? Account and sales data will not change."))return;
-  writing=true;await cancelPendingRequest(api,r.requestId);await refresh();status("Request cancelled. Account and sales data are unchanged.","pass");
+  writing=true;await cancelPendingRequest(api,r.requestId);if(await refresh())status("Request cancelled. Account and sales data are unchanged.","pass");
  }catch(e){status(e.message,"error");}finally{writing=false;busy=false;controls();}
 }
 async function hideNames(){
@@ -159,7 +159,7 @@ $("connect").addEventListener("click",()=>{
    }catch(e){disconnect();status(e.message||"Authorization failed.","error");}
    finally{busy=false;controls();}
   },error_callback:()=>{busy=false;disconnect();status("Google authorization was cancelled or unavailable.","error");}});
-  client.requestAccessToken({prompt:configured?"":"select_account"});
+  client.requestAccessToken({prompt:configured&&!editingClient?"":"select_account"});
  }catch(e){busy=false;disconnect();status("Could not open the Google authorization window.","error");}
 });
 $("disconnect").addEventListener("click",()=>{if(!busy)disconnect();});
