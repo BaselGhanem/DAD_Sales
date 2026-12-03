@@ -1,3 +1,4 @@
+import {premiumAlert} from "../premium-dialog.js?v=1";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,onAuthStateChanged,signInWithEmailAndPassword,signOut,getIdTokenResult,updatePassword} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getFirestore,doc,getDocFromServer} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
@@ -23,8 +24,8 @@ let leaving=false;
 export async function logout(){
  if(leaving)return;leaving=true;conceal();setCache("",false);
  const results=await Promise.allSettled([signOut(auth),clearLocalSales()]);
- if(results[0].status==="rejected"||auth.currentUser){leaving=false;alert("Sign out could not be verified. Close the tab and clear site data before using this device again.");return}
- if(results[1].status==="rejected")alert("Local sales cache could not be cleared. Clear site data before sharing this device.");
+ if(results[0].status==="rejected"||auth.currentUser){leaving=false;await premiumAlert(`Sign out could not be verified. Close the tab and clear site data before using this device again.`,{title:`Sign out unavailable`,tone:`danger`});return}
+ if(results[1].status==="rejected")await premiumAlert(`Local sales cache could not be cleared. Clear site data before sharing this device.`,{title:`Local cache warning`,tone:`warning`});
  location.replace("index.html");
 }
 export async function loadEmployee(pageRole,progress){const p=await profile();if(p.role!==pageRole){location.replace(route(p));throw Error("Redirecting to your assigned dashboard.")}const permitted=await listSalesYears(options(p)),requested=new URLSearchParams(location.search).get("year");const year=requested||permitted[0]?.year;if(!year||!permitted.some(x=>x.year===year))throw Error("This sales year is not authorized.");progress({phase:"account",name:p.name});const active=await syncSalesYear({...options(p),year,trustedCache:cacheEnabled(p.uid),onProgress:x=>progress({phase:"sync",...x})});const after=await profile();if(scopeKey(after)!==scopeKey(p)||!allowedYears(after).includes(year)||auth.currentUser?.uid!==p.uid)throw Error("Your permissions changed. Sign in again.");const available=await listSalesYears(options(after));if(!available.some(x=>x.year===year&&x.revision===active.revision))throw Error("Sales data changed during loading. Refresh and try again.");
