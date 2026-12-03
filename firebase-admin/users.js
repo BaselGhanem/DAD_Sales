@@ -4,7 +4,7 @@ import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,query,ord
 import {ADMIN_APP_NAME,ADMIN_UID,toCenter,protectBackNavigation,adminLogout,showStartupError} from "./admin-session.js?v=6";
 import {premiumConfirm} from "../premium-dialog.js?v=1";
 import {saveProfileEdit} from "./profile-edit.js?v=2";
-import {suspendSalesAccess,restoreSalesAccess} from "./access-control.js?v=2";
+import {suspendSalesAccess,restoreSalesAccess} from "./access-control.js?v=3";
 import {bridgeStatus,queuePasswordReset,waitPasswordReset} from "./password-reset.js?v=2";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const app=initializeApp(config,ADMIN_APP_NAME),auth=getAuth(app),db=getFirestore(app);
