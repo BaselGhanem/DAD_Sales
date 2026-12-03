@@ -1,0 +1,10 @@
+# Workbooks and account exports belong in approved private storage, never GitHub Pages.
+/data/*.xlsx
+/data/archive/*.xlsx
+/accounts.json
+/credentials.csv
+/credentials.js
+/Demo/accounts.json
+/Demo/credentials.csv
+/Demo/credentials.js
+/Demo/data/*.xlsx
