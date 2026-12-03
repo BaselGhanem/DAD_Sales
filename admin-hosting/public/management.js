@@ -1,5 +1,5 @@
 import {createApi,scopes,identityOf} from "./management-api.js";
-import {loadRegistry,perform} from "./management-lifecycle.js";
+import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=20261203-unified";
 const $=id=>document.getElementById(id),origin="https://dad-sales-50d3a.web.app";
 const labels={rep:"Medical Representative",supervisor:"Supervisor",chronic:"Business Unit Chronic","anti-infective":"Business Unit Anti Infective","country-manager":"Country Manager"};
 const operations={
@@ -11,33 +11,108 @@ const operations={
  suspend:["Suspend account","Immediately removes sales access and disables Authentication. Keeps the profile and historical sales."],
  delete:["Delete account","Permanently deletes the disabled Authentication identity and employee profile. Historical sales remain; the account ID cannot be reused."]
 };
-let authorization=null,expires=0,busy=false,writing=false,profiles=[],selected=null,lock=null;
+let authorization=null,expires=0,busy=false,writing=false,profiles=[],selected=null,lock=null,directory=[],requests=[],directoryIssue="",configured=false,editingClient=false;
 const api=createApi(()=>authorization&&Date.now()<expires?authorization:null);
 const status=(message,tone="")=>{$("status").textContent=message;$("status").dataset.state=tone;};
 const error=message=>{$("editor-status").textContent=message;};
+const validClient=value=>/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(value);
+const connected=()=>!!authorization&&Date.now()<expires;
+const locked=()=>!!(lock&&lock.status!=="idle");
+const assigned=p=>[...new Set([p.team,...(p.teams||[])].filter(Boolean))];
+const node=(tag,value,cls)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=String(value);if(cls)e.className=cls;return e;};
+const chip=value=>node("span",String(value).replaceAll("_"," ").replace(/^./,m=>m.toUpperCase()),"um-chip "+value);
+const action=(label,handler)=>{const b=node("button",label,"um-row-btn");b.type="button";b.addEventListener("click",handler);return b;};
+const cells=(tr,values)=>{for(const value of values){const td=node("td");td.append(value instanceof Node?value:node("span",value??"—"));tr.append(td);}};
+const empty=(body,n,message)=>{const tr=node("tr"),td=node("td",message,"um-empty");td.colSpan=n;tr.append(td);body.append(tr);};
+function sessionDisplay(){
+ const online=connected(),remaining=online?Math.max(0,Math.ceil((expires-Date.now())/1000)):0,soon=online&&remaining<=300;
+ $("session-dot").dataset.state=online?(soon?"expiring":"online"):"offline";
+ $("session-label").textContent=online?"Authorized":"Disconnected";
+ $("session-detail").textContent=online?(soon?"Session expires soon. Renew before another operation.":"Google access token stays in this tab only."):"Authorize Google to open the employee registry.";
+ $("session-clock").hidden=!online;
+ $("session-time").textContent=[Math.floor(remaining/3600),Math.floor(remaining%3600/60),remaining%60].map(n=>String(n).padStart(2,"0")).join(":");
+ $("connect").textContent=online?"Renew authorization":"Authorize Google";
+ $("connect").hidden=online&&!soon;
+}
 function controls(){
- const connected=!!authorization&&Date.now()<expires;
- $("connect").disabled=busy;$("disconnect").hidden=!connected;$("disconnect").disabled=busy;$("refresh").disabled=busy;$("create").disabled=busy||!connected||!!(lock&&lock.status!=="idle");
- $("registry").hidden=!connected;$("apply").disabled=busy;$("cancel").disabled=writing;
- for(const b of $("rows").querySelectorAll("button"))b.disabled=busy||!connected||!!(lock&&lock.status!=="idle");
+ const online=connected(),blocked=locked()||!!directoryIssue;
+ sessionDisplay();
+ $("connect").disabled=busy;$("disconnect").hidden=!online;$("disconnect").disabled=busy;
+ $("client-settings").hidden=online||(configured&&!editingClient);
+ $("client-toggle").hidden=online||!configured;$("client-toggle").disabled=busy;
+ $("client-toggle").textContent=editingClient?"Hide Client ID":"Change Client ID";
+ $("client").disabled=busy||online;
+ $("registry").hidden=!online;$("refresh").disabled=busy;
+ $("create").disabled=busy||!online||blocked;$("hide-inactive").disabled=busy||!online||locked();
+ $("apply").disabled=busy;$("cancel").disabled=busy;$("editor-close").disabled=busy;
+ for(const b of $("rows").querySelectorAll("button"))b.disabled=busy||!online||blocked;
+ for(const b of $("requests").querySelectorAll("button"))b.disabled=busy||!online||locked();
+}
+function options(el,items,first){
+ const current=el.value;el.replaceChildren(new Option(first,""));
+ for(const [value,label] of items)el.add(new Option(label,value));
+ if([...el.options].some(x=>x.value===current))el.value=current;
+}
+function renderMetrics(){
+ const pending=requests.filter(r=>!["completed","cancelled"].includes(r.status)).length;
+ $("metrics").replaceChildren(...[["Employee profiles",profiles.length],["Active data access",profiles.filter(p=>p.active).length],["Inactive data access",profiles.filter(p=>!p.active).length],["Outstanding requests",pending]].map(([label,value])=>{const card=node("div",undefined,"um-kpi");card.append(node("span",label),node("strong",value.toLocaleString("en-US")));return card;}));
 }
 function render(){
- const query=$("search").value.trim().toLocaleLowerCase(),rows=$("rows");rows.replaceChildren();
- for(const p of profiles.filter(p=>[p.name,p.id,labels[p.role]].join(" ").toLocaleLowerCase().includes(query))){
-  const tr=document.createElement("tr");
-  for(const v of [p.name,p.id,labels[p.role],p.active?"Active":"Inactive"]){const td=document.createElement("td");td.textContent=v;tr.append(td);}
-  const td=document.createElement("td"),b=document.createElement("button");b.type="button";b.textContent="Manage";b.addEventListener("click",()=>open(p));td.append(b);tr.append(td);rows.append(tr);
+ const q=$("search").value.trim().toLocaleLowerCase(),role=$("role-filter").value,team=$("team-filter").value,access=$("access-filter").value,rows=$("rows");rows.replaceChildren();
+ const shown=profiles.filter(p=>(!role||p.role===role)&&(!team||assigned(p).includes(team))&&(!access||(p.active?"active":"inactive")===access)&&(!q||[p.name,p.id,labels[p.role],...assigned(p)].join(" ").toLocaleLowerCase().includes(q)));
+ $("count").textContent=shown.length+" of "+profiles.length+" employee profiles";
+ for(const p of shown){
+  const tr=node("tr"),identity=node("div",undefined,"um-identity");
+  identity.append(node("span",String(p.name||"?").slice(0,1),"um-avatar"),node("strong",p.name));
+  const visible=directory.some(e=>e.id===p.id);
+  cells(tr,[identity,p.id,labels[p.role],assigned(p).join(" · ")||"—",chip(p.active?"active":"inactive"),chip(visible?(p.active?"visible":"review"):"hidden"),action("Manage",()=>open(p))]);rows.append(tr);
  }
- if(!rows.children.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=5;td.textContent="No matching employees.";tr.append(td);rows.append(tr);}
+ if(!shown.length)empty(rows,7,"No matching employees.");
+ controls();
+}
+function renderRequests(){
+ const body=$("requests"),filter=$("request-filter").value;
+ body.replaceChildren();
+ const dateKey=r=>{const t=Date.parse(r.createdAt||r.completedAt||"");return Number.isFinite(t)?t:0;};
+ const order=r=>["completed","cancelled"].includes(r.status)?1:0;
+ const filtered=requests.filter(r=>!filter||r.status===filter).sort((a,b)=>order(a)-order(b)||dateKey(b)-dateKey(a));
+ const shown=filtered.slice(0,100);
+ $("request-count").textContent=shown.length+" of "+filtered.length+" matching records · Most recent, outstanding first";
+ const names={"password-direct":"Set new password","password":"Reset password","profile-edit-direct":"Edit employee","profile":"Edit employee","reactivate":"Activate account","deactivate":"Suspend account","restore-access":"Restore sales access","suspend-access":"Suspend sales access","create":"Create employee","replace":"Replace employee","delete":"Delete account"};
+ for(const r of shown){
+  const tr=node("tr"),date=dateKey(r)?new Date(dateKey(r)).toLocaleString("en-GB"):"—",target=[r.targetName,r.targetId].filter(Boolean).join(" · ")||"—",detail=[r.proposed?.name,r.proposed?.role?labels[r.proposed.role]:"",r.reason,r.result].filter(Boolean).join(" · ");
+  cells(tr,[date,target,names[r.operation]||r.operation||"—",detail||"—",chip(r.status||"unknown"),r.status==="pending"?action("Cancel request",()=>cancelRequest(r)):"—"]);body.append(tr);
+ }
+ if(!shown.length)empty(body,6,"No matching requests.");
  controls();
 }
 async function refresh(){
- const result=await loadRegistry(api);profiles=result.profiles;lock=result.lock;render();
- if(lock&&lock.status!=="idle"){status("Review required: an unfinished account operation is locked. Request: "+lock.requestId+". Do not retry until reviewed.","error");return false;}
- status("Connected · "+profiles.length+" employee profiles. Google authorization is held in memory only.","pass");return true;
+ const result=await loadRegistry(api);profiles=result.profiles;lock=result.lock;directory=result.directory;requests=result.requests;directoryIssue=result.directoryIssue;
+ options($("role-filter"),Object.entries(labels),"All roles");
+ options($("team-filter"),[...new Set(profiles.flatMap(assigned))].sort().map(t=>[t,t]),"All teams");
+ renderMetrics();render();renderRequests();
+ if(locked()){status("Review required: an unfinished account operation is locked. Request: "+lock.requestId+". Do not retry until reviewed.","error");return false;}
+ if(directoryIssue){status("Directory requires review: "+directoryIssue+" Account changes are blocked until resolved.","error");return false;}
+ status("Connected · "+profiles.length+" employee profiles · "+directory.length+" visible login names.","pass");return true;
+}
+async function cancelRequest(r){
+ if(busy||!connected()||locked())return;
+ busy=true;controls();
+ try{
+  if(!await confirmAction("Cancel request","Cancel this pending request for "+(r.targetName||r.targetId||"the selected employee")+"? Account and sales data will not change."))return;
+  writing=true;await cancelPendingRequest(api,r.requestId);await refresh();status("Request cancelled. Account and sales data are unchanged.","pass");
+ }catch(e){status(e.message,"error");}finally{writing=false;busy=false;controls();}
+}
+async function hideNames(){
+ if(busy||!connected()||locked())return;
+ busy=true;controls();
+ try{
+  if(!await confirmAction("Hide inactive names","Remove inactive profiles from the public login directory? Passwords, profiles and sales remain unchanged."))return;
+  writing=true;const n=await hideInactiveNames(api);const ready=await refresh();if(ready)status("Removed "+n+" inactive login names. No account or sales data changed.","pass");
+ }catch(e){status(e.message,"error");}finally{writing=false;busy=false;controls();}
 }
 function clearSecrets(){$("new-password").value=$("confirm-password").value="";$("show-password").checked=false;$("new-password").type=$("confirm-password").type="password";}
-function disconnect(){authorization=null;expires=0;profiles=[];selected=null;lock=null;clearSecrets();if($("editor").open)$("editor").close();$("rows").replaceChildren();controls();status("Disconnected. Authorize Google to manage accounts.");}
+function disconnect(message="Disconnected. Authorize Google to manage accounts."){authorization=null;expires=0;profiles=[];selected=null;lock=null;directory=[];requests=[];directoryIssue="";clearSecrets();if($("confirmation").open)$("confirmation").close();if($("editor").open)$("editor").close();for(const id of ["rows","requests","metrics","current-profile"])$(id).replaceChildren();controls();status(message);}
 function updateEditor(){
  const op=$("operation").value,profile=["create","edit","replace"].includes(op),password=["create","replace","password"].includes(op);
  $("impact").textContent=operations[op][1];$("profile-fields").hidden=!profile;$("password-fields").hidden=!password;
@@ -49,10 +124,10 @@ function updateEditor(){
  error("");
 }
 function open(p){
- if(busy||!authorization||lock&&lock.status!=="idle")return;selected=p;const el=$("operation");el.replaceChildren();
+ if(busy||!connected()||locked()||directoryIssue)return;selected=p;const el=$("operation");el.replaceChildren();
  const choices=p?p.active?["password","suspend"]:["edit","replace","password","activate","suspend","delete"]:["create"];
  for(const key of choices)el.add(new Option(operations[key][0],key));
- $("edit-title").textContent=p?p.name+" · "+p.id:"New employee";
+ $("edit-title").textContent=p?"Manage employee":"New employee";$("current-profile").replaceChildren();if(p){const card=node("div",undefined,"um-profile");card.append(node("strong",p.name),node("div",p.id+" · "+labels[p.role]),node("div",assigned(p).join(" · ")||"No team assignment"),node("div","Data access: "+(p.active?"Active":"Inactive")));$("current-profile").append(card);}
  $("employee-id").value=p?.id||"";$("employee-name").value=p?.name||"";$("role").value=p?.role||"rep";$("team").value=p?.team||"";$("teams").value=p?.teams?.join("\n")||"";$("reason").value="";clearSecrets();updateEditor();$("editor").showModal();
 }
 function confirmAction(title,message){
@@ -68,7 +143,7 @@ $("connect").addEventListener("click",()=>{
  if(busy)return;
  if(location.origin!==origin||window.top!==window.self){status("Administration is available only on the isolated Firebase Hosting origin.","error");return;}
  const clientId=$("client").value.trim();
- if(!/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)){status("Enter the public OAuth web client ID.","error");return;}
+ if(!validClient(clientId)){status("Enter the public OAuth web client ID.","error");return;}
  if(!window.google?.accounts?.oauth2){status("Google authorization library unavailable. Refresh the page.","error");return;}
  busy=true;authorization=null;controls();status("Waiting for Google authorization…");
  try{
@@ -76,23 +151,23 @@ $("connect").addEventListener("click",()=>{
    try{
     if(response.error||!response.access_token||!google.accounts.oauth2.hasGrantedAllScopes(response,...scopes))throw Error("The requested Google permissions were not granted.");
     authorization=response.access_token;delete response.access_token;
-    expires=Date.now()+Math.min(900000,Number(response.expires_in||0)*1000-30000);
+    const lifetime=Number(response.expires_in);if(!Number.isFinite(lifetime)||lifetime<=0)throw Error("Invalid Google token lifetime.");expires=Date.now()+lifetime*1000-30000;
     if(expires<=Date.now()+60000)throw Error("Authorization lifetime is too short. Reauthorize.");
     // Only the public OAuth client ID is retained; no access token is persisted.
-    try{localStorage.setItem("dad-admin-public-client-id",clientId);}catch{}
+    configured=true;editingClient=false;try{localStorage.setItem("dad-admin-public-client-id",clientId);}catch{}
     await refresh();
    }catch(e){disconnect();status(e.message||"Authorization failed.","error");}
    finally{busy=false;controls();}
   },error_callback:()=>{busy=false;disconnect();status("Google authorization was cancelled or unavailable.","error");}});
-  client.requestAccessToken({prompt:"select_account"});
+  client.requestAccessToken({prompt:configured?"":"select_account"});
  }catch(e){busy=false;disconnect();status("Could not open the Google authorization window.","error");}
 });
 $("disconnect").addEventListener("click",()=>{if(!busy)disconnect();});
 $("refresh").addEventListener("click",async()=>{if(busy)return;busy=true;controls();try{await refresh();}catch(e){status(e.message,"error");}finally{busy=false;controls();}});
-$("create").onclick=()=>open(null);$("search").addEventListener("input",render);
+$("create").onclick=()=>open(null);$("search").addEventListener("input",render);for(const id of ["role-filter","team-filter","access-filter"])$(id).addEventListener("change",render);$("clear-filters").onclick=()=>{for(const id of ["search","role-filter","team-filter","access-filter"])$(id).value="";render();};$("request-filter").addEventListener("change",renderRequests);$("hide-inactive").onclick=hideNames;$("client-toggle").onclick=()=>{if(busy||connected())return;editingClient=!editingClient;controls();if(editingClient)$("client").focus();};
 $("operation").addEventListener("change",updateEditor);
 $("show-password").addEventListener("change",()=>{$("new-password").type=$("confirm-password").type=$("show-password").checked?"text":"password";});
-$("cancel").onclick=()=>{if(!busy)$("editor").close();};
+$("cancel").onclick=$("editor-close").onclick=()=>{if(!busy)$("editor").close();};
 $("editor").addEventListener("close",clearSecrets);$("editor").addEventListener("cancel",e=>{if(busy)e.preventDefault();});
 $("edit-form").addEventListener("submit",async e=>{
  e.preventDefault();if(busy)return;
@@ -100,7 +175,7 @@ $("edit-form").addEventListener("submit",async e=>{
  let password=$("new-password").value;
  const input={name:$("employee-name").value.trim(),role:$("role").value,team:$("team").value.trim(),teams:$("teams").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)};
  error("");
- try{identityOf(id);if(!reason)throw Error("Enter a reason.");if(["create","replace","password"].includes(op)&&(!/^[!-~]{6,64}$/.test(password)||password!==$("confirm-password").value))throw Error("Enter matching new passwords of 6–64 characters without spaces.");if(Date.now()+90000>=expires)throw Error("Reconnect Google before starting this operation.");}catch(err){password=null;error(err.message);return;}
+ try{identityOf(id);if(!reason)throw Error("Enter a reason.");if(["create","replace","password"].includes(op)&&(!/^[!-~]{6,64}$/.test(password)||password!==$("confirm-password").value))throw Error("Enter matching new passwords of 6–64 characters without spaces.");if(Date.now()+90000>=expires)throw Error("Renew Google authorization before starting this operation.");}catch(err){password=null;error(err.message);return;}
  busy=true;controls();
  try{
   const accepted=await confirmAction(operations[op][0],(op==="create"?input.name:selected.name)+" · "+id+"\n\n"+operations[op][1]);
@@ -115,7 +190,9 @@ $("edit-form").addEventListener("submit",async e=>{
  }finally{password=null;writing=false;busy=false;controls();}
 });
 window.addEventListener("beforeunload",e=>{if(writing){e.preventDefault();e.returnValue="";}});
-window.addEventListener("pagehide",()=>{authorization=null;expires=0;clearSecrets();});
-setInterval(()=>{if(authorization&&Date.now()>=expires&&!busy)disconnect();},5000);
+window.addEventListener("pagehide",()=>{authorization=null;expires=0;clearSecrets();$("registry").hidden=true;});
+window.addEventListener("pageshow",e=>{if(e.persisted&&!busy)disconnect();});
+setInterval(()=>{if(authorization&&Date.now()>=expires&&!busy)disconnect("Authorization expired. Authorize Google again.");else sessionDisplay();},1000);
 try{$("client").value=localStorage.getItem("dad-admin-public-client-id")||"";}catch{}
+configured=validClient($("client").value);
 if(location.origin!==origin){$("connect").disabled=true;status("Open this page on the isolated Firebase Hosting domain.","error");}else controls();
