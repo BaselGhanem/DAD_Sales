@@ -36,10 +36,13 @@ function directoryPlan(doc,profiles){
  return entries;
 }
 export async function loadRegistry(api){
- const [docs,dir,lock]=await Promise.all([api.list("users"),api.get(dirPath),api.get(lockPath,true)]);
+ const [docs,dir,lock,requests]=await Promise.all([api.list("users"),api.get(dirPath),api.get(lockPath,true),api.list(queue)]);
  const profiles=docs.map(d=>validProfile(data(d))).sort((a,b)=>a.name.localeCompare(b.name,"ar"));
- directoryPlan(dir,profiles);
- return {profiles,lock:data(lock)};
+ const entries=data(dir)?.accounts;
+ let directoryIssue="";
+ try{directoryPlan(dir,profiles);}catch(e){directoryIssue=e.message;}
+ return {profiles,lock:data(lock),directory:Array.isArray(entries)?entries:[],directoryIssue,requests:requests.map(d=>({...data(d),requestId:d.name.split("/").at(-1)}))};
+
 }
 async function checkDatasets(api,p,years,profileCount){
  need(years.length,"No approved sales year.");
@@ -158,4 +161,31 @@ export async function perform(api,{operation,id,input,password,reason,expected},
   }
   throw e;
  }finally{password=null;}
+}
+
+// Existing registry utilities, protected by the same isolated account-operation lock.
+function idleGuard(lock){
+ need(!lock||data(lock)?.status==="idle","An account operation is unfinished. Review its audit record first.");
+ return lock?verify(lock):write(lockPath,{schema:1,status:"idle"},null);
+}
+export async function cancelPendingRequest(api,id){
+ need(/^[a-zA-Z0-9_-]{1,128}$/.test(id),"Invalid request ID.");
+ const path=queue+"/"+id,[r,lock]=await Promise.all([api.get(path),api.get(lockPath,true)]),item=data(r);
+ need(item?.status==="pending","Only a pending request can be cancelled.");
+ const auditPath="auditLogs/cancel-"+crypto.randomUUID();
+ await api.commit([idleGuard(lock),write(path,{status:"cancelled",cancelledBy:"google-oauth-admin",...(item.operation==="password-direct"?{ciphertext:null}:{})},r,["cancelledAt"]),write(auditPath,{schema:1,operation:"cancel-request",status:"completed",targetUid:item.targetUid||"",requestId:id,actorUid:"google-oauth-admin",runner:"isolated-oauth-web"},null,["recordedAt"])]);
+ need(data(await api.get(path)).status==="cancelled","Cancellation was not verified. Refresh the request queue.");
+}
+export async function hideInactiveNames(api){
+ const [docs,dir,lock]=await Promise.all([api.list("users"),api.get(dirPath),api.get(lockPath,true)]);
+ const profiles=docs.map(d=>validProfile(data(d))),entries=data(dir)?.accounts;
+ need(Array.isArray(entries)&&entries.length<=200,"Invalid login directory.");
+ const seen=new Set();
+ for(const e of entries){const p=profiles.find(p=>p.id===e.id);need(p&&Object.keys(e).length===3&&equal(e,publicEntry(p))&&!seen.has(e.id),"Directory identity mismatch. Review before changing.");seen.add(e.id);}
+ need(profiles.filter(p=>p.active).every(p=>seen.has(p.id)),"An active employee is missing from the directory. Review before changing.");
+ const kept=entries.filter(e=>profiles.find(p=>p.id===e.id).active===true),removed=entries.length-kept.length;
+ if(!removed)return 0;
+ const auditPath="auditLogs/hide-inactive-"+crypto.randomUUID();
+ await api.commit([idleGuard(lock),...docs.map(verify),write(dirPath,{accounts:kept},dir),write(auditPath,{schema:1,operation:"hide-inactive-names",status:"completed",removed,actorUid:"google-oauth-admin",runner:"isolated-oauth-web"},null,["recordedAt"])]);
+ need(equal(data(await api.get(dirPath)).accounts,kept),"Directory update was not verified. Refresh before retrying.");return removed;
 }
