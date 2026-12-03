@@ -179,6 +179,7 @@ export async function cancelPendingRequest(api,id){
 export async function hideInactiveNames(api){
  const [docs,dir,lock]=await Promise.all([api.list("users"),api.get(dirPath),api.get(lockPath,true)]);
  const profiles=docs.map(d=>validProfile(data(d))),entries=data(dir)?.accounts;
+ need(!lock||data(lock)?.status==="idle","An account operation is unfinished. Review its audit record first.");
  need(Array.isArray(entries)&&entries.length<=200,"Invalid login directory.");
  const seen=new Set();
  for(const e of entries){const p=profiles.find(p=>p.id===e.id);need(p&&Object.keys(e).length===3&&equal(e,publicEntry(p))&&!seen.has(e.id),"Directory identity mismatch. Review before changing.");seen.add(e.id);}
