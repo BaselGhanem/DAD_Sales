@@ -38,10 +38,10 @@ export async function saveProfileEdit({db,auth,expected,proposal,reason}){
   if(!dir.exists()||snapshots.some(s=>!s.exists()))throw Error("Employee registry changed. Refresh first.");
   const profiles=snapshots.map(s=>s.data()),p=profiles.find(x=>x.uid===expected.uid);
   const {next,years}=planProfileEdit(p,expected,proposal,profiles,dir.data().accounts);
-  const result=next.role==="rep"?"Representative name updated while inactive. Upload corrected annual workbooks and rebuild sales distribution before restoring access. Authentication unchanged. For a replacement, set a new password before restoring.":"Profile updated while inactive. Republish affected annual sales distribution before restoring access. Authentication unchanged.";
+  const result=next.role==="rep"?"Representative name updated while inactive. Upload corrected annual workbooks and rebuild sales distribution before restoring access. Authentication unchanged. Set a new password after renaming before restoring.":"Profile updated while inactive. Republish affected annual sales distribution before restoring access. Authentication unchanged.";
   const previous={uid:p.uid,id:p.id,name:p.name,role:p.role,team:p.team,teams:p.teams,active:false,scopeVersion:p.scopeVersion};
   const proposed={name:next.name,role:next.role,team:next.team,teams:next.teams,scopeVersion:next.scopeVersion};
-  tx.update(doc(db,"users",p.uid),{...proposed,profileEditedAt:serverTimestamp(),profileEditedBy:ADMIN_UID});
+  tx.update(doc(db,"users",p.uid),{...proposed,...(p.role==="rep"?{representativeRenameAt:serverTimestamp(),renameCredentialBaseline:p.credentialsValidAfter}:{}),profileEditedAt:serverTimestamp(),profileEditedBy:ADMIN_UID});
   tx.set(request,{schema:1,operation:"profile-edit-direct",status:"completed",targetUid:p.uid,targetId:p.id,targetName:next.name,previous,proposed,reason,requestedBy:ADMIN_UID,createdAt:serverTimestamp(),completedAt:serverTimestamp(),runner:"admin-web",result});
   tx.set(audit,{schema:1,operation:"profile-edit-direct",status:"completed",targetUid:p.uid,requestId:request.id,actorUid:ADMIN_UID,reason,previous,proposed,recordedAt:serverTimestamp(),runner:"admin-web",result});
   return {requestId:request.id,years};
