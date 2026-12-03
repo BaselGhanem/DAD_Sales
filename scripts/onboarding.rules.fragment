@@ -1,0 +1,30 @@
+    // Only the trusted enrollment worker may clear passwordChangeRequired.
+    function pendingPassword(uid) {
+      let p = profile(uid);
+      return isOwner(uid) && p.active == true
+        && p.get('passwordChangeRequired', false) == true
+        && p.credentialsRotated == true
+        && p.credentialsValidAfter is int
+        && request.auth.token.auth_time >= p.credentialsValidAfter;
+    }
+    match /system/password-onboarding {
+      allow get: if request.auth != null && pendingPassword(request.auth.uid);
+      match /requests/{uid} {
+        function validRequest() {
+          let d = request.resource.data;
+          let b = get(/databases/$(database)/documents/system/password-onboarding).data;
+          return pendingPassword(uid)
+            && d.keys().hasOnly(['uid', 'enrollmentId', 'keyId', 'ciphertext', 'status', 'createdAt'])
+            && d.uid == uid && d.enrollmentId == profile(uid).enrollmentId
+            && d.keyId == b.keyId && b.status == 'online'
+            && b.expiresAt > request.time.toMillis() / 1000
+            && d.ciphertext is string && d.ciphertext.size() == 512
+            && d.status == 'pending' && d.createdAt == request.time;
+        }
+        allow get: if isOwner(uid);
+        allow create: if validRequest();
+        allow update: if validRequest()
+          && resource.data.status in ['completed', 'rejected', 'expired']
+          && request.time > resource.data.createdAt + duration.value(10, 's');
+      }
+    }

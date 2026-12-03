@@ -112,7 +112,7 @@ const previous=S.sum(S.subset(rows,previousFrom,previousTo,comparisonFilters).fi
 },previousFrom)>previousTo;$(`comparison`).className=``;if(!coverage){$(`comparison`).textContent=`Comparison unavailable for these dates.`}else if(previous<=0){$(`comparison`).textContent=`Change vs. ${annual?`same period last year`:`previous period`}: ${fmt(m.net-previous)}`}else{const change=(m.net-previous)/previous*100;$(`comparison`).textContent=`${change>=0?`+`:``}${fmt(change)}% vs. ${annual?`same period last year`:`previous period`}`;$(`comparison`).className=change>=0?`positive`:`negative`}$(`comparisonRange`).textContent=`${dateLabel(previousFrom)} — ${dateLabel(previousTo)}`;renderFilters();renderCharts(current);renderTargets();renderTable(current);bonusView?.render(current)}
 try{
 if(typeof Chart===`undefined`)throw Error(`Unable to load page components. Check your connection and try again.`);
-const {loadEmployee,route,logout,monitorEmployee,changeOwnPassword}=await import(`./source.js?v=5`);
+const {loadEmployee,route,logout,monitorEmployee,changeOwnPassword}=await import(`./source.js?v=6-onboarding`);
 const preview=await loadEmployee(pageRole,p=>{if(p.phase===`account`){$(`loaderRepName`).textContent=p.name;$(`loadText`).textContent=`Preparing your sales dashboard`;}else $(`loadText`).textContent=`Synchronizing sales: ${p.done}/${p.total} days`;});
 user=preview.user;const accounts=preview.accounts,active=preview.active;
 latest=active.latest;selectedYear=active.year;const datasets=[active];years.set(selectedYear,{earliest:active.earliest,end:latest});
@@ -175,7 +175,7 @@ window.CustomerProfiles.init({
    matchesArea:row=>!selected.area.size||selected.area.has(row.area)
   };
  }
-});$(`dashboard`).hidden=false;setPeriod(`month`);monitorEmployee(user,active.year,active.revision);if(user.role===`rep`){const {mountPasswordChange}=await import(`./password.js?v=2`);mountPasswordChange({user,changeOwnPassword,logout});}
+});$(`dashboard`).hidden=false;setPeriod(`month`);monitorEmployee(user,active.year,active.revision);{const {mountPasswordChange}=await import(`./password.js?v=3`);mountPasswordChange({user,changeOwnPassword,logout});}
 }catch(error){$(`dashboard`).hidden=true;$(`error`).hidden=false;$(`errorText`).textContent=error.message||`Please try again.`}
 finally{
  await new Promise(resolve=>requestAnimationFrame(resolve));

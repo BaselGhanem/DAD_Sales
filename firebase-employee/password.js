@@ -1,6 +1,5 @@
 import {premiumAlert} from "../premium-dialog.js?v=1";
 export function mountPasswordChange({user,changeOwnPassword,logout}) {
- if(user.role!==`rep`)return;
  const signout=document.getElementById(`logout`),header=signout?.parentElement;
  if(!header||document.getElementById(`change-own-password`))return;
  const actions=document.createElement(`div`);actions.className=`employee-account-actions`;
