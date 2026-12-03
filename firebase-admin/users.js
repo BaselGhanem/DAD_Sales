@@ -3,7 +3,7 @@ import {getAuth,setPersistence,browserSessionPersistence,onAuthStateChanged,sign
 import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,query,orderBy,limit,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {ADMIN_APP_NAME,ADMIN_UID,toCenter,protectBackNavigation,adminLogout,showStartupError} from "./admin-session.js?v=3";
 import {suspendSalesAccess} from "./access-control.js?v=1";
-import {bridgeStatus,queuePasswordReset,waitPasswordReset} from "./password-reset.js?v=1";
+import {bridgeStatus,queuePasswordReset,waitPasswordReset} from "./password-reset.js?v=2";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const app=initializeApp(config,ADMIN_APP_NAME),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id);
@@ -48,7 +48,7 @@ if(op==="password-direct"){
  let id;
  try{id=await queuePasswordReset({db,auth,expected:selected,password,reason});}finally{password="";}
  $("dialog-error").hidden=true;$("bridge-status").textContent="Encrypted request sent. Waiting for trusted execution…";
- const result=await waitPasswordReset({db,auth,id,onStatus:s=>{$("bridge-status").textContent="Reset status: "+s.replaceAll("_"," ");}});
+ let result;try{result=await waitPasswordReset({db,auth,id,onStatus:s=>{$("bridge-status").textContent="Reset status: "+s.replaceAll("_"," ");}});}catch{result={status:"pending_verification"};}
  $("editor").close();await load();
  if(result.status==="completed")status("Password changed successfully. Employee status and sales permissions preserved. Audit: "+id);
  else if(result.status==="needs_review")status("Password reset requires review. Do not retry. Request: "+id,true);
