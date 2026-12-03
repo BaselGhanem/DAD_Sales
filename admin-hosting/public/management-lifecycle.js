@@ -53,7 +53,8 @@ async function checkDatasets(api,p,years,profileCount){
  return snapshots;
 }
 function sessionCutoff(p,doc,account){
- const t=Math.max(p.credentialsValidAfter,seconds(doc.updateTime)+2,account?.validSince||0);
+ const renameCutoff=p.representativeRenameAt?Math.max(seconds(p.representativeRenameAt)+1,(p.renameCredentialBaseline||0)+1):0;
+ const t=Math.max(p.credentialsValidAfter+1,seconds(doc.updateTime)+2,account?.validSince||0,renameCutoff);
  need(Number.isSafeInteger(t)&&t>0&&t<=clock()+30,"Server time and browser time differ. Check your clock.");return t;
 }
 async function until(t){await new Promise(resolve=>setTimeout(resolve,Math.max(0,t*1000-Date.now()+100)));}
