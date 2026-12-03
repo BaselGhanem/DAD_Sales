@@ -92,7 +92,8 @@ class Api:
     def call(self, url, body=None, missing=False):
         need(url.startswith(FS) or url.startswith(AUTH), "Unexpected API destination.")
         request = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
-                    headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
+                    headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json",
+                             "x-goog-user-project": PROJECT},
                     method="GET" if body is None else "POST")
         try:
             with urllib.request.urlopen(request, timeout=45) as response:
