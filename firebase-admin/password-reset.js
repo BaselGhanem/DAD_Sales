@@ -24,13 +24,13 @@ export async function queuePasswordReset({db,auth,expected,password,reason}){
  try{if(raw.length>318)throw Error(`Encrypted request is too large. Use a shorter password.`);const encrypted=await crypto.subtle.encrypt({name:`RSA-OAEP`},key,raw);ciphertext=btoa(String.fromCharCode(...new Uint8Array(encrypted)));}finally{raw.fill(0)}
  if(ciphertext.length!==512)throw Error(`Invalid encrypted request.`);
  const previous=snapshot(expected),bridgeRef=doc(db,`system`,BRIDGE),profileRef=doc(db,`users`,expected.uid);
- await runTransaction(db,async tx=>{
+ try{await runTransaction(db,async tx=>{
   assertAdmin(auth);
   const [b,p]=await Promise.all([tx.get(bridgeRef),tx.get(profileRef)]),fresh=validateBridge(b.data());
   if(fresh.keyId!==bridge.keyId||fresh.publicKey!==bridge.publicKey)throw Error(`Bridge session changed. Try again.`);
   if(!p.exists()||!same(p.data(),previous)||p.data().credentialsRotated!==true)throw Error(`Employee changed since selection. Refresh and try again.`);
   tx.set(ref,{schema:1,operation:OP,status:`pending`,targetUid:expected.uid,targetId:expected.id,targetName:expected.name,previous,proposed:null,reason,requestedBy:ADMIN_UID,createdAt:serverTimestamp(),bridgeId:bridge.keyId,expiresAt:Math.floor(Date.now()/1000)+120,ciphertext});
- });
+ });}catch(e){throw Error(`Reset request could not be confirmed. Check the lifecycle queue before resubmitting. Request ID: ${ref.id}. ${e?.code||e?.message||`Unknown error`}`);}
  return ref.id;
 }
 export async function waitPasswordReset({db,auth,id,timeoutMs=60000,onStatus=()=>{}}){
