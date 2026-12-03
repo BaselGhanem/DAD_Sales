@@ -195,8 +195,10 @@ def prepare(api):
         need(x.get("schema") == 1 and x.get("year") == YEAR and x.get("revision")
              and x.get("sourceRevision") == m["revision"] and x.get("accessScope") == scope
              and x.get("scope") == expected_key and x.get("testOnly") is not True
-             and isinstance(x.get("days"), dict) and bool(x["days"])
-             and type(x.get("ownRows")) is int and x["ownRows"] > 0, f"Distribution not ready: {p['id']}")
+             and isinstance(x.get("days"), dict)
+             and type(x.get("ownRows")) is int and x["ownRows"] >= 0
+             and (bool(x["days"]) or x["ownRows"] == 0 and x.get("comparisonRows", 0) == 0),
+             f"Distribution not ready: {p['id']}")
         manifests.append(snapshot)
         a = api.lookup(p["uid"])
         need(a["email"].lower() == f"{p['id']}@dad-sales.invalid" and a["disabled"] is (not p["active"]),

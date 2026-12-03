@@ -144,6 +144,23 @@ class OnboardingTests(unittest.TestCase):
                 self.assertIs(p["active"],False)
                 self.assertIs(p["passwordChangeRequired"],True)
 
+    def test_valid_empty_distribution_is_enrolled_without_fabricating_sales(self):
+        path="userData/dad-mr032/years/2026"
+        manifest=fields(self.api.get(path));manifest.update(ownRows=0,comparisonRows=0,days={})
+        self.api.put(path,manifest)
+        original=self.api.get(path)
+        self.enroll()
+        self.assertEqual(self.api.get(path),original)
+        self.assertIn(("dad-mr032","202600"),self.api.password_writes)
+        self.assertTrue(fields(self.api.get("users/dad-mr032"))["passwordChangeRequired"])
+
+    def test_empty_manifest_with_nonzero_rows_is_still_rejected(self):
+        path="userData/dad-mr032/years/2026"
+        manifest=fields(self.api.get(path));manifest.update(ownRows=1,comparisonRows=0,days={})
+        self.api.put(path,manifest)
+        with self.assertRaisesRegex(RuntimeError,"Distribution not ready: mr032"):
+            prepare(self.api)
+
     def request(self, password="A-personal-test-password", encrypted_uid=None):
         rsa,padding,serialization,hashes=app.load_crypto()
         key=rsa.generate_private_key(public_exponent=65537,key_size=3072)

@@ -115,6 +115,16 @@ if(typeof Chart===`undefined`)throw Error(`Unable to load page components. Check
 const {loadEmployee,route,logout,monitorEmployee,changeOwnPassword}=await import(`./source.js?v=6-onboarding`);
 const preview=await loadEmployee(pageRole,p=>{if(p.phase===`account`){$(`loaderRepName`).textContent=p.name;$(`loadText`).textContent=`Preparing your sales dashboard`;}else $(`loadText`).textContent=`Synchronizing sales: ${p.done}/${p.total} days`;});
 user=preview.user;const accounts=preview.accounts,active=preview.active;
+if(active.rows.length===0&&active.opportunityRows.length===0){
+ const dashboard=$(`dashboard`);dashboard.replaceChildren();
+ const header=document.createElement(`header`),title=document.createElement(`div`),label=document.createElement(`small`),name=document.createElement(`h1`),signout=document.createElement(`button`);
+ label.textContent=`DAD SALES`;name.textContent=user.name;title.append(label,name);signout.id=`logout`;signout.type=`button`;signout.textContent=`Sign out`;signout.onclick=()=>void logout();header.append(title,signout);
+ const panel=document.createElement(`section`);panel.className=`panel`;panel.style.marginTop=`24px`;
+ const heading=document.createElement(`h2`),note=document.createElement(`p`);heading.textContent=`Your account is ready`;note.textContent=`No sales data is assigned to your account for ${active.year} yet. Your dashboard will become available when sales are published.`;panel.append(heading,note);
+ if(preview.available.length>1){const select=document.createElement(`select`);select.setAttribute(`aria-label`,`Sales year`);for(const item of preview.available)select.add(new Option(item.year,item.year));select.value=active.year;select.onchange=()=>location.assign(route(user,select.value));panel.append(select);}
+ dashboard.append(header,panel);dashboard.hidden=false;monitorEmployee(user,active.year,active.revision);
+ const {mountPasswordChange}=await import(`./password.js?v=3`);mountPasswordChange({user,changeOwnPassword,logout});return;
+}
 latest=active.latest;selectedYear=active.year;const datasets=[active];years.set(selectedYear,{earliest:active.earliest,end:latest});
 const {hierarchyLabels}=await import(`../firebase-admin/hierarchy.js?v=1`);
 const labels=hierarchyLabels(active.hierarchy,user);
