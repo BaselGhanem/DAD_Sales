@@ -7,7 +7,7 @@
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {toCenter, adminLogout, protectBackNavigation} from "./admin-session.js?v=2";
+import {toCenter, adminLogout, protectBackNavigation} from "./admin-session.js?v=6";
 import {getFirestore,collection,getDocsFromServer} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {listSalesYears,syncSalesYear,clearLocalSales} from "./sales-sync.js?v=1";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
@@ -24,7 +24,7 @@ $("summary").textContent=`Cache saved: ${s.cacheSaved?"Yes":"No"} · Revision: $
 let leavingAdmin=false;
 protectBackNavigation();
 document.querySelector(`.admin-back`).addEventListener(`click`,e=>{if(busy)e.preventDefault()});
-window.addEventListener(`beforeunload`,e=>{if(busy){e.preventDefault();e.returnValue=``}});
+
 await setPersistence(auth,browserSessionPersistence);
 onAuthStateChanged(auth,async u=>{if(!u){$("admin").hidden=true;toCenter(leavingAdmin?null:"sync-lab.html");return}if(u.uid!==ADMIN){await signOut(auth);status(`Access denied.`,true);return}$("login").hidden=!!u;$("admin").hidden=!u;if(u){busy=true;controls();try{const s=await getDocsFromServer(collection(db,"users"));$("account").replaceChildren();const users=s.docs.map(d=>d.data()).sort((a,b)=>a.name.localeCompare(b.name));for(const p of users)$("account").add(new Option(`${p.name} · ${p.role} · ${p.id}`,p.uid));await loadYears();status(`Ready. Choose an account and enable trusted-device caching.`)}catch(e){status(e.message,true)}finally{busy=false;controls()}}else{reset();$("trusted").checked=false;status(`Sign in with the Firebase administrator account.`);controls()}});
 $("form").addEventListener("submit",async e=>{e.preventDefault();busy=true;controls();try{await signInWithEmailAndPassword(auth,$("email").value.trim(),$("pw").value);if(!isAdmin())throw Error(`Access denied.`)}catch(e){status(e.code||e.message,true)}finally{$("pw").value="";busy=false;controls()}});
