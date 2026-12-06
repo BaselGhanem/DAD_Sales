@@ -44,16 +44,46 @@ export async function loadRegistry(api){
  return {profiles,lock:data(lock),directory:Array.isArray(entries)?entries:[],directoryIssue,requests:requests.map(d=>({...data(d),requestId:d.name.split("/").at(-1)}))};
 
 }
-async function checkDatasets(api,p,years,profileCount){
+// Supervisor sales and comparison rows are selected by primary team, not name.
+// Older supervisor profiles sometimes duplicate that same team in teams[].
+const supervisorTeamsOk=p=>p.role==="supervisor"&&!!p.team&&Array.isArray(p.teams)&&
+ (p.teams.length===0||(p.teams.length===1&&p.teams[0]===p.team));
+const sameSupervisorTeam=(a,b)=>supervisorTeamsOk(a)&&supervisorTeamsOk(b)&&a.team===b.team;
+const sameManifestScope=(manifest,p)=>equal(manifest.accessScope,scope(p))&&manifest.scope===scopeKey(p);
+function rebindSupervisor(manifest,next){
+ const a=manifest.accessScope;
+ if(!a||a.uid!==next.uid||a.id!==next.id||typeof a.name!=="string"||!a.name.trim()||
+   !Number.isSafeInteger(a.version)||a.version<1||a.version+1!==next.scopeVersion||
+   !sameSupervisorTeam(a,next))return null;
+ const previous={...a,scopeVersion:a.version};
+ if(!sameManifestScope(manifest,previous))return null;
+ const hierarchy=manifest.hierarchy;
+ if(hierarchy!=null&&(hierarchy.schema!==1||hierarchy.scope!==manifest.scope||!Array.isArray(hierarchy.entries)||
+   hierarchy.entries.some(e=>!e||e.team!==next.team||typeof e.businessUnit!=="string")||
+   hierarchy.entries.length>1))return null;
+ return {scope:scopeKey(next),accessScope:scope(next),
+  hierarchy:{schema:1,scope:scopeKey(next),entries:[{team:next.team,supervisor:next.name,businessUnit:hierarchy?.entries[0]?.businessUnit||""}]}};
+}
+async function checkDatasets(api,p,years,profileCount,allowSupervisorReuse=false){
  need(years.length,"No approved sales year.");
- const snapshots=[];
+ const writes=[],rebound=[];
  for(const y of years){
-  const [m,s,d]=await Promise.all([api.get("userData/"+p.uid+"/years/"+y,true),api.get("masterData/staging-"+y,true),api.get("system/distribution-"+y,true)]);
+  const path="userData/"+p.uid+"/years/"+y;
+  const [m,s,d]=await Promise.all([api.get(path,true),api.get("masterData/staging-"+y,true),api.get("system/distribution-"+y,true)]);
   const manifest=data(m),master=data(s),release=data(d);
-  need(manifest&&master&&release&&manifest.schema===1&&manifest.year===y&&manifest.revision&&master.schema===1&&master.year===y&&master.revision&&release.schema===1&&release.year===y&&release.accounts===profileCount&&manifest.sourceRevision===master.revision&&release.sourceRevision===master.revision&&equal(manifest.accessScope,scope(p))&&manifest.scope===scopeKey(p)&&Object.keys(manifest.days||{}).length&&Number.isSafeInteger(manifest.ownRows)&&manifest.ownRows>0,"Publish a matching sales distribution for "+p.name+" in "+y+" before activating.");
-  snapshots.push(m,s,d);
+  const message="Publish a matching sales distribution for "+p.name+" in "+y+" before activating.";
+  need(manifest&&master&&release&&manifest.schema===1&&manifest.year===y&&manifest.revision&&master.schema===1&&master.year===y&&master.revision&&release.schema===1&&release.year===y&&release.accounts===profileCount&&manifest.sourceRevision===master.revision&&release.sourceRevision===master.revision&&Object.keys(manifest.days||{}).length&&Number.isSafeInteger(manifest.ownRows)&&manifest.ownRows>0,message);
+  if(sameManifestScope(manifest,p))writes.push(verify(m));
+  else{
+   const metadata=allowSupervisorReuse?rebindSupervisor(manifest,p):null;
+   need(metadata,message);
+   const revision=crypto.randomUUID();
+   writes.push(write(path,{...metadata,revision},m,["scopeReboundAt"]));
+   rebound.push({path,revision});
+  }
+  writes.push(verify(s),verify(d));
  }
- return snapshots;
+ return {writes,rebound};
 }
 function sessionCutoff(p,doc,account){
  const renameCutoff=p.representativeRenameAt?Math.max(seconds(p.representativeRenameAt)+1,(p.renameCredentialBaseline||0)+1):0;
@@ -77,7 +107,7 @@ export async function perform(api,{operation,id,input,password,reason,expected},
   need(p&&account&&expected&&equal(previous(p),previous(expected))&&p.credentialsValidAfter===expected.credentialsValidAfter,"Employee changed. Refresh before proceeding.");
   need(!retired,"This account ID was retired.");
  }
- if([editing,replacing,deleting,activating].some(Boolean))need(p.active===false,"Suspend account access before this operation.");
+ if([editing,replacing&&p.role!=="supervisor",deleting,activating].some(Boolean))need(p.active===false,"Suspend account access before this operation.");
  if(suspending)need(p.active||!account.disabled,"Account is already suspended.");
  if(p?.active)need(!account.disabled&&p.credentialsRotated===true,"Active account metadata conflicts with Authentication.");
  if(creating||reset||replacing) {
@@ -92,8 +122,11 @@ export async function perform(api,{operation,id,input,password,reason,expected},
   if(p.representativeRenameAt)need(p.credentialsValidAfter>Math.max(seconds(p.representativeRenameAt),p.renameCredentialBaseline||0),"Set a new password after the representative name change.");
  }
  const years=activating?[...new Set([...approved(p),String(new Date().getFullYear())])].sort():p?approved(p):[];
- const desiredActive=activating||reset&&p.active;
- if(desiredActive)await checkDatasets(api,p,years,profiles.length);
+ const autoActivate=replacing&&sameSupervisorTeam(p,proposed);
+ if(replacing&&p.active)need(autoActivate,"An active supervisor may only be replaced within the same primary team. Suspend first to reassign teams.");
+ const desiredActive=activating||reset&&p.active||autoActivate;
+ const allowSupervisorReuse=activating&&p.role==="supervisor"||autoActivate;
+ if(desiredActive)await checkDatasets(api,autoActivate?{...p,...proposed,scopeVersion:p.scopeVersion+1}:p,years,profiles.length,allowSupervisorReuse);
  const requestId=crypto.randomUUID(),requestPath=queue+"/"+requestId,auditPath="auditLogs/lifecycle-"+requestId;
  const lockedDirectory=entries.filter(e=>e.id!==id);
  const initial=creating?{uid,id,...proposed,active:false,scopeVersion:1,credentialsRotated:false,credentialsValidAfter:0,salesYears:[]}:null;
@@ -118,10 +151,10 @@ export async function perform(api,{operation,id,input,password,reason,expected},
    cutoff=Math.max(cutoff,authState.validSince);
    await until(cutoff);
    need(authState.disabled,"Password change lock not verified.");
-   if(reset&&!account.disabled)authState=await api.change(id,{disableUser:false});
+   if(reset&&!account.disabled||autoActivate)authState=await api.change(id,{disableUser:false});
    values={credentialsRotated:true,credentialsValidAfter:cutoff,passwordChangeRequired:false};
    if(p.passwordChangeRequired===true){values.enrollmentStatus="completed";times.push("adminPasswordSetAt");}
-   if(replacing){values={...values,...proposed,scopeVersion:p.scopeVersion+1};times.push("profileEditedAt");}
+   if(replacing){values={...values,...proposed,scopeVersion:p.scopeVersion+1};times.push("profileEditedAt");if(autoActivate)times.push("accessRestoredAt");}
   }else if(editing){
    values={...proposed,scopeVersion:p.scopeVersion+1};
    times=["profileEditedAt"];
@@ -140,7 +173,7 @@ export async function perform(api,{operation,id,input,password,reason,expected},
    values={credentialsValidAfter:cutoff,salesYears:years};times=["accessRestoredAt"];
   }
   if(!deleting)need(authState&&authState.uid===uid,"Authentication state not verified.");
-  if(creating||replacing||suspending)need(authState.disabled,"The account must remain disabled.");
+  if(creating||replacing&&!autoActivate||suspending)need(authState.disabled,"The account must remain disabled.");
   if(reset)need(authState.disabled===account.disabled,"Original Authentication state was not preserved.");
   if(desiredActive)need(!authState.disabled,"Authentication is disabled.");
   const [fresh,latestDir,latestLock,req]=await Promise.all([api.get(path),api.get(dirPath),api.get(lockPath),api.get(requestPath)]);
@@ -148,16 +181,20 @@ export async function perform(api,{operation,id,input,password,reason,expected},
   const currentEntries=data(latestDir).accounts;
   need(Array.isArray(currentEntries)&&!currentEntries.some(e=>e.id===id),"Login directory changed unexpectedly.");
   const finalProfile={...current,...values,active:!!desiredActive};
-  const checks=desiredActive?await checkDatasets(api,finalProfile,years,profiles.length):[];
+  const distribution=desiredActive?await checkDatasets(api,finalProfile,years,profiles.length,allowSupervisorReuse):{writes:[],rebound:[]};
   const finalEntries=desiredActive?[...currentEntries,publicEntry(finalProfile)]:currentEntries;
-  const result=deleting?"Authentication identity and employee profile removed. Historical sales retained. Redistribute before activating new accounts.":creating?"Disabled identity and inactive employee profile created. Publish distribution before activation.":replacing?"Employee slot reassigned; new password set. Upload corrected sales workbooks and publish distribution before activation.":editing?"Inactive profile updated. Publish distribution before activation.":reset?"Password updated; original access and Authentication state restored.":activating?"Account activated with verified sales distribution.":"Authentication and sales access suspended.";
-  const writes=[...checks.map(verify),write(lockPath,{status:"idle",requestId,targetUid:uid},latestLock,["completedAt"]),write(requestPath,{status:"completed",result},req,["completedAt"]),write(auditPath,{schema:1,operation:kind,status:"completed",targetUid:uid,targetId:id,requestId,reason,actorUid:"google-oauth-admin",runner:"isolated-oauth-web",result},null,["recordedAt"]),write(dirPath,{accounts:finalEntries},latestDir)];
+  const result=deleting?"Authentication identity and employee profile removed. Historical sales retained. Redistribute before activating new accounts.":creating?"Disabled identity and inactive employee profile created. Publish distribution before activation.":replacing?(autoActivate?"Supervisor replaced and activated with the same team’s verified sales history.":"Employee slot reassigned; new password set. Upload corrected sales workbooks and publish distribution before activation."):editing?"Inactive profile updated. Publish distribution before activation.":reset?"Password updated; original access and Authentication state restored.":activating?"Account activated with verified sales distribution.":"Authentication and sales access suspended.";
+  const writes=[...distribution.writes,write(lockPath,{status:"idle",requestId,targetUid:uid},latestLock,["completedAt"]),write(requestPath,{status:"completed",result},req,["completedAt"]),write(auditPath,{schema:1,operation:kind,status:"completed",targetUid:uid,targetId:id,requestId,reason,actorUid:"google-oauth-admin",runner:"isolated-oauth-web",result},null,["recordedAt"]),write(dirPath,{accounts:finalEntries},latestDir)];
   if(deleting)writes.push(erase(fresh),write(archivedPath(id),{schema:1,id,uid,name:p.name,role:p.role,requestId},null,["retiredAt"]));
   else writes.push(write(path,{...values,active:!!desiredActive},fresh,times));
   progress("Committing and verifying account metadata…");await api.commit(writes);
   const [end,endDir,endRequest]=await Promise.all([api.get(path,true),api.get(dirPath),api.get(requestPath)]);
   need(data(endRequest)?.status==="completed"&&equal(data(endDir).accounts,finalEntries)&&(deleting?!end:equal(publicEntry(data(end)),publicEntry(finalProfile))&&data(end).active===!!desiredActive&&(!(reset||replacing)||data(end).passwordChangeRequired===false&&data(end).credentialsValidAfter===cutoff)),"Completion verification failed.");
-  return {requestId,result};
+  for(const m of distribution.rebound){
+   const persisted=data(await api.get(m.path));
+   need(persisted?.revision===m.revision&&sameManifestScope(persisted,finalProfile),"Supervisor sales scope could not be verified.");
+  }
+  return {requestId,result,active:!!desiredActive};
  }catch(e){
   if(attempted){
    try{const [l,r]=await Promise.all([api.get(lockPath,true),api.get(requestPath,true)]);if(l&&r&&data(l).requestId===requestId&&data(l).status==="executing"&&data(r).status==="executing")await api.commit([write(lockPath,{status:"needs_review"},l,["reviewRequiredAt"]),write(requestPath,{status:"needs_review",result:"Operation did not fully verify. Inspect Authentication, profile and directory before retrying."},r,["reviewRequiredAt"])]);}catch{}
