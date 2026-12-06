@@ -15,27 +15,25 @@ export function passwordMessage(name,password){
 }
 
 export function mountPasswordShare($,{clipboard=()=>navigator.clipboard,open=url=>window.open(url,"_blank","noopener,noreferrer"),expiry=DRAFT_TTL}={}){
- const dialog=$("password-share"),button=$("password-share-copy"),note=$("password-share-status"),link=$("password-share-open");
+ const editor=$("editor"),button=$("password-share-copy"),note=$("password-share-status"),link=$("password-share-open");
  let draft="",timer,sequence=0;
  function clear(){
   draft="";clearTimeout(timer);sequence++;button.disabled=true;
-  $("password-share-recipient").textContent="";note.textContent="";link.hidden=true;
+  note.textContent="بيتفعّل بعد حفظ كلمة سر جديدة لحساب نشط.";link.hidden=true;
  }
- function hide(){clear();if(dialog.open)dialog.close();}
- dialog.addEventListener("close",()=>{if(!dialog.open)clear();});
- $("password-share-close").onclick=hide;
+ const hide=clear;
  button.onclick=async()=>{
-  if(!draft||!dialog.open)return;
+  if(!draft||!editor.open)return;
   const ticket=sequence;button.disabled=true;note.textContent="";
   try{
    const copy=clipboard();
    if(typeof copy?.writeText!=="function")throw Error("Clipboard unavailable");
    await copy.writeText(draft);
   }catch{
-   if(ticket===sequence&&dialog.open){note.textContent="ما قدرنا ننسخ الرسالة. اسمح بالنسخ من إعدادات المتصفح وجرب مرة ثانية.";button.disabled=false;}
+   if(ticket===sequence&&editor.open){note.textContent="ما قدرنا ننسخ الرسالة. اسمح بالنسخ من إعدادات المتصفح وجرب مرة ثانية.";button.disabled=false;}
    return;
   }
-  if(ticket!==sequence||!dialog.open)return;
+  if(ticket!==sequence||!editor.open)return;
   draft="";clearTimeout(timer);
   note.textContent="تم النسخ. اختر محادثة الموظف في واتساب والصق الرسالة.";
   link.hidden=false;
@@ -45,8 +43,8 @@ export function mountPasswordShare($,{clipboard=()=>navigator.clipboard,open=url
   clear();
   draft=passwordMessage(name,password);
   if(!draft)return;
-  $("password-share-recipient").textContent=name;
-  dialog.showModal();button.disabled=false;button.focus();
-  timer=setTimeout(()=>{clear();if(dialog.open)note.textContent="انتهت مدة نسخ الرسالة.";},expiry);
+  if(!editor.open){clear();return;}
+  note.textContent="الرسالة جاهزة للنسخ.";button.disabled=false;button.focus({preventScroll:true});
+  timer=setTimeout(()=>{clear();if(editor.open)note.textContent="انتهت مدة نسخ الرسالة.";},expiry);
  },hide};
 }

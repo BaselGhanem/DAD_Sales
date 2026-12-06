@@ -28,8 +28,20 @@ body :where(h1,h2,h3,h4,h5,h6,legend,.home-title,.loader-greeting,.module-title)
 svg text{font-family:var(--dad-body-font)!important}
 
 
-#password-share{width:min(32rem,calc(100% - 2rem));text-align:start}
-#password-share .share-recipient{font-size:1.06rem;font-weight:800;color:#087878;margin:.8rem 0 .35rem;overflow-wrap:anywhere}
-#password-share .share-actions{margin-top:1rem;gap:.75rem}
-#password-share .share-actions a{color:#087878;font-weight:700}
-#password-share .status:empty{display:none}
+#editor{position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;background:#f3f8fa;color:#173342}
+#edit-form{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;margin:0;padding:0}
+.employee-editor-width{width:min(960px,100%);margin-inline:auto;box-sizing:border-box}
+.employee-editor-head,.employee-editor-footer{background:#fff;padding:clamp(10px,2.2vw,22px) clamp(14px,3vw,32px)}
+.employee-editor-head{border-bottom:1px solid #dae7eb}
+.employee-editor-head .um-dialog-head{margin-bottom:0}
+.employee-editor-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:22px clamp(14px,3vw,32px)}
+.employee-editor-body>.employee-editor-width{background:#fff;border:1px solid #dae7eb;border-radius:20px;padding:clamp(14px,3vw,28px)}
+.employee-editor-body #password-fields:not([hidden]){display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.employee-editor-body #password-fields .um-show-password{grid-column:1/-1}
+.employee-editor-footer{border-top:1px solid #dae7eb;padding-bottom:max(clamp(10px,2vw,18px),env(safe-area-inset-bottom))}
+.employee-editor-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.employee-editor-share{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.employee-editor-share button{background:linear-gradient(135deg,#168057,#116748);margin:0}
+.employee-editor-share small{color:#486470;font-size:12px}
+.employee-editor-share a{color:#087878;font-weight:700}
+@media(max-width:560px){.employee-editor-body #password-fields:not([hidden]){grid-template-columns:1fr}.employee-editor-footer{padding-top:9px}.employee-editor-share small{flex-basis:100%}}

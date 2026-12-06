@@ -1,14 +1,15 @@
-import {mountPasswordShare} from "./password-share.js?v=1";
+import {mountPasswordShare} from "./password-share.js?v=2-inline";
 import {createApi,scopes,identityOf} from "./management-api.js";
-import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=20261206-supervisor-handover";
+import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=20261206-full-editor";
 const $=id=>document.getElementById(id),origin="https://dad-sales-50d3a.web.app";
 const passwordShare=mountPasswordShare($);
+let editorFinished=false;
 const labels={rep:"Medical Representative",supervisor:"Supervisor",chronic:"Business Unit Chronic","anti-infective":"Business Unit Anti Infective","country-manager":"Country Manager"};
 const operations={
  create:["Create employee","Creates an inactive profile and a disabled Authentication account. Publish matching sales before activating."],
  edit:["Edit employee","Updates an inactive profile. Representative name changes require a corrected sales workbook and a new password before activation."],
  replace:["Replace employee","Keeps the employee slot and historical transactions. Sets a new password and disables the account until the corrected sales distribution is published."],
- password:["Set new password","Changes the password without asking for the old password. Existing access and Authentication state are restored; old sales sessions are invalidated."],
+ password:["Set new password",""],
  activate:["Activate account","Enables Authentication and approved sales access after verifying the published distribution."],
  suspend:["Suspend account","Immediately removes sales access and disables Authentication. Keeps the profile and historical sales."],
  delete:["Delete account","Permanently deletes the disabled Authentication identity and employee profile. Historical sales remain; the account ID cannot be reused."]
@@ -46,7 +47,7 @@ function controls(){
  $("client").disabled=busy||online;
  $("registry").hidden=!online;$("refresh").disabled=busy;
  $("create").disabled=busy||!online||blocked;$("hide-inactive").disabled=busy||!online||locked();
- $("apply").disabled=busy;$("cancel").disabled=busy;$("editor-close").disabled=busy;
+ $("apply").disabled=busy||editorFinished;$("operation").disabled=busy||editorFinished;$("cancel").disabled=busy;$("editor-close").disabled=busy;
  for(const b of $("rows").querySelectorAll("button"))b.disabled=busy||!online||blocked;
  for(const b of $("requests").querySelectorAll("button"))b.disabled=busy||!online||locked();
 }
@@ -117,7 +118,7 @@ function clearSecrets(){$("new-password").value=$("confirm-password").value="";$
 function disconnect(message="Disconnected. Authorize Google to manage accounts."){passwordShare.hide();authorization=null;expires=0;profiles=[];selected=null;lock=null;directory=[];requests=[];directoryIssue="";clearSecrets();if($("confirmation").open)$("confirmation").close();if($("editor").open)$("editor").close();for(const id of ["rows","requests","metrics","current-profile"])$(id).replaceChildren();controls();status(message);}
 function updateEditor(){
  const op=$("operation").value,profile=["create","edit","replace"].includes(op),password=["create","replace","password"].includes(op);
- $("impact").textContent=operations[op][1];$("profile-fields").hidden=!profile;$("password-fields").hidden=!password;
+ $("impact").textContent=operations[op][1];$("impact").hidden=op==="password";$("profile-fields").hidden=!profile;$("password-fields").hidden=!password;
  $("employee-id").required=op==="create";$("employee-id").readOnly=op!=="create";
  $("employee-name").required=profile;
  const supervisorReplace=op==="replace"&&selected?.role==="supervisor";
@@ -133,7 +134,7 @@ function open(p){
  const choices=p?p.active?(p.role==="supervisor"?["password","replace","suspend"]:["password","suspend"]):["edit","replace","password","activate","suspend","delete"]:["create"];
  for(const key of choices)el.add(new Option(operations[key][0],key));
  $("edit-title").textContent=p?"Manage employee":"New employee";$("current-profile").replaceChildren();if(p){const card=node("div",undefined,"um-profile");card.append(node("strong",p.name),node("div",p.id+" · "+labels[p.role]),node("div",assigned(p).join(" · ")||"No team assignment"),node("div","Data access: "+(p.active?"Active":"Inactive")));$("current-profile").append(card);}
- $("employee-id").value=p?.id||"";$("employee-name").value=p?.name||"";$("role").value=p?.role||"rep";$("team").value=p?.team||"";$("teams").value=p?.teams?.join("\n")||"";$("reason").value="";clearSecrets();updateEditor();$("editor").showModal();
+ $("employee-id").value=p?.id||"";$("employee-name").value=p?.name||"";$("role").value=p?.role||"rep";$("team").value=p?.team||"";$("teams").value=p?.teams?.join("\n")||"";editorFinished=false;passwordShare.hide();clearSecrets();updateEditor();$("editor").showModal();$("editor").querySelector(".employee-editor-body").scrollTop=0;controls();
 }
 function confirmAction(title,message){
  const dialog=$("confirmation");$("confirm-title").textContent=title;$("confirm-message").textContent=message;
@@ -173,24 +174,28 @@ $("create").onclick=()=>open(null);$("search").addEventListener("input",render);
 $("operation").addEventListener("change",updateEditor);
 $("show-password").addEventListener("change",()=>{$("new-password").type=$("confirm-password").type=$("show-password").checked?"text":"password";});
 $("cancel").onclick=$("editor-close").onclick=()=>{if(!busy)$("editor").close();};
-$("editor").addEventListener("close",clearSecrets);$("editor").addEventListener("cancel",e=>{if(busy)e.preventDefault();});
+$("editor").addEventListener("close",()=>{editorFinished=false;passwordShare.hide();clearSecrets();controls();});$("editor").addEventListener("cancel",e=>{if(busy)e.preventDefault();});
 $("edit-form").addEventListener("submit",async e=>{
- e.preventDefault();if(busy)return;
+ e.preventDefault();if(busy||editorFinished)return;
  passwordShare.hide();
- const op=$("operation").value,id=(op==="create"?$("employee-id").value.trim().toLowerCase():selected?.id)||"",reason=$("reason").value.trim();
+ const op=$("operation").value,id=(op==="create"?$("employee-id").value.trim().toLowerCase():selected?.id)||"";
  const recipient=op==="password"&&selected?.active===true?selected.name:op==="replace"?$("employee-name").value.trim():"";
  let password=$("new-password").value;
  const input={name:$("employee-name").value.trim(),role:$("role").value,team:$("team").value.trim(),teams:op==="replace"&&selected?.role==="supervisor"?[]:$("teams").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)};
  error("");
- try{identityOf(id);if(!reason)throw Error("Enter a reason.");if(["create","replace","password"].includes(op)&&(!/^[!-~]{6,64}$/.test(password)||password!==$("confirm-password").value))throw Error("Enter matching new passwords of 6–64 characters without spaces.");if(Date.now()+90000>=expires)throw Error("Renew Google authorization before starting this operation.");}catch(err){password=null;error(err.message);return;}
+ try{identityOf(id);if(["create","replace","password"].includes(op)&&(!/^[!-~]{6,64}$/.test(password)||password!==$("confirm-password").value))throw Error("Enter matching new passwords of 6–64 characters without spaces.");if(Date.now()+90000>=expires)throw Error("Renew Google authorization before starting this operation.");}catch(err){password=null;error(err.message);return;}
  busy=true;controls();
  try{
-  const accepted=await confirmAction(operations[op][0],(op==="create"?input.name:selected.name)+" · "+id+"\n\n"+$("impact").textContent);
+  const accepted=await confirmAction(operations[op][0],(op==="create"?input.name:selected.name)+" · "+id+($("impact").hidden?"":"\n\n"+$("impact").textContent));
   if(!accepted)return;
   writing=true;clearSecrets();$("editor-status").textContent="Operation in progress. Do not close this page.";
-  const result=await perform(api,{operation:op,id,input,password,reason,expected:selected},message=>{$("editor-status").textContent=message;status(message);});
-  $("editor").close();writing=false;
-  try{if(result.active&&recipient&&password)passwordShare.show(recipient,password);}catch{/* Password change already verified. */}finally{password=null;}
+  const result=await perform(api,{operation:op,id,input,password,expected:selected},message=>{$("editor-status").textContent=message;status(message);});
+  writing=false;
+  const canShare=!!(result.active&&recipient&&password);
+  try{
+   if(canShare){editorFinished=true;error("Password saved. The login message is ready.");passwordShare.show(recipient,password);}
+   else $("editor").close();
+  }catch{/* Password change already verified. */}finally{password=null;}
   try{await refresh();}catch(err){status("Operation completed; refresh the registry to verify display. "+result.requestId,"error");return;}
   status(result.result+"\nAudit: "+result.requestId,"pass");
  }catch(err){clearSecrets();password=null;error(err.message);status(err.message,"error");

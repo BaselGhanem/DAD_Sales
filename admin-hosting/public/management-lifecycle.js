@@ -92,9 +92,10 @@ function sessionCutoff(p,doc,account){
 }
 async function until(t){await new Promise(resolve=>setTimeout(resolve,Math.max(0,t*1000-Date.now()+100)));}
 const previous=p=>p?{...scope(p),active:p.active,salesYears:approved(p)}:null;
-const safeReason=s=>{const reason=String(s||"").trim();need(reason&&reason.length<=500,"A change reason is required.");return reason;};
-export async function perform(api,{operation,id,input,password,reason,expected},progress=()=>{}){
- reason=safeReason(reason);
+const operationNotes=Object.freeze({create:"Account created by administrator",edit:"Profile updated by administrator",replace:"Employee replaced by administrator",delete:"Account deleted by administrator",password:"Password set by administrator",activate:"Access activated by administrator",suspend:"Access suspended by administrator"});
+export async function perform(api,{operation,id,input,password,expected},progress=()=>{}){
+ need(Object.hasOwn(operationNotes,operation),"Invalid operation.");
+ const reason=operationNotes[operation];
  const identity=identityOf(id),uid=identity.uid,path=profilePath(id);
  const [docs,dir,lock,requests,account,retired]=await Promise.all([api.list("users"),api.get(dirPath),api.get(lockPath,true),api.list(queue),api.lookup(id),api.get(archivedPath(id),true)]);
  const profiles=docs.map(d=>validProfile(data(d))),entries=directoryPlan(dir,profiles),originalDoc=docs.find(d=>data(d).uid===uid),p=data(originalDoc);
