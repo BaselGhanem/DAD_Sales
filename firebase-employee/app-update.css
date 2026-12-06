@@ -1,0 +1,18 @@
+.dad-release-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.dad-release-control{position:relative;display:flex;align-items:center;flex:none}
+.dad-release-control .dad-release-button{
+ position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:37px;
+ border:1px solid #76c7bf72;border-radius:100px;padding:6px 10px;
+ background:#e1f6ef;color:#126460;box-shadow:none;font:800 12px Almarai,system-ui,sans-serif;
+}
+.dad-release-control .dad-release-button:focus-visible{outline:2px solid #099999;outline-offset:2px}
+.dad-release-control .dad-release-button svg{flex:none}
+.dad-release-button i{position:absolute;inset-block-start:0;inset-inline-end:0;width:8px;height:8px;border-radius:50%;background:#fc934d;border:1px solid white}
+.dad-release-note{position:absolute;top:100%;right:0;z-index:4;min-width:max-content;max-width:160px;
+ padding-top:4px;color:#3d7b7b;font:600 10px Almarai,system-ui,sans-serif}
+#dashboard header .dad-release-note{color:#b5ebe3}
+@media(max-width:430px){
+ .dad-release-actions{gap:5px}
+ .dad-release-control .dad-release-button{padding:5px 8px;min-height:35px}
+ .dad-release-button span,.dad-release-control:not([data-state="error"]) .dad-release-note{position:absolute;width:1px;height:1px;min-width:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
