@@ -80,12 +80,15 @@ export async function perform(api,{operation,id,input,password,reason,expected},
  if([editing,replacing,deleting,activating].some(Boolean))need(p.active===false,"Suspend account access before this operation.");
  if(suspending)need(p.active||!account.disabled,"Account is already suspended.");
  if(p?.active)need(!account.disabled&&p.credentialsRotated===true,"Active account metadata conflicts with Authentication.");
- if(creating||reset||replacing)need(typeof password==="string"&&/^[!-~]{6,64}$/.test(password),"Use 6–64 characters without spaces.");
+ if(creating||reset||replacing) {
+  need(typeof password==="string"&&/^[!-~]{6,64}$/.test(password),"Use 6–64 characters without spaces.");
+  need(password!=="202600","Set a unique password, not the retired shared starter password.");
+ }
  const proposed=creating||editing||replacing?profileProposal(input,profiles,id,p):null;
  if(editing||replacing)need(!equal(proposed,{name:p.name,role:p.role,team:p.team,teams:p.teams}),"No profile changes to save.");
  if(replacing)need(p.role===proposed.role,"Replacement keeps the role of the existing account.");
  if(activating){
-  need(p.credentialsRotated===true,"Set a new password before activation.");
+  need(p.credentialsRotated===true&&p.passwordChangeRequired!==true,"Set a new password before activation.");
   if(p.representativeRenameAt)need(p.credentialsValidAfter>Math.max(seconds(p.representativeRenameAt),p.renameCredentialBaseline||0),"Set a new password after the representative name change.");
  }
  const years=activating?[...new Set([...approved(p),String(new Date().getFullYear())])].sort():p?approved(p):[];
@@ -116,8 +119,9 @@ export async function perform(api,{operation,id,input,password,reason,expected},
    await until(cutoff);
    need(authState.disabled,"Password change lock not verified.");
    if(reset&&!account.disabled)authState=await api.change(id,{disableUser:false});
-   values={credentialsRotated:true,credentialsValidAfter:cutoff};
-   if(replacing){values={...values,...proposed,scopeVersion:p.scopeVersion+1};times=["profileEditedAt"];}
+   values={credentialsRotated:true,credentialsValidAfter:cutoff,passwordChangeRequired:false};
+   if(p.passwordChangeRequired===true){values.enrollmentStatus="completed";times.push("adminPasswordSetAt");}
+   if(replacing){values={...values,...proposed,scopeVersion:p.scopeVersion+1};times.push("profileEditedAt");}
   }else if(editing){
    values={...proposed,scopeVersion:p.scopeVersion+1};
    times=["profileEditedAt"];
@@ -152,7 +156,7 @@ export async function perform(api,{operation,id,input,password,reason,expected},
   else writes.push(write(path,{...values,active:!!desiredActive},fresh,times));
   progress("Committing and verifying account metadata…");await api.commit(writes);
   const [end,endDir,endRequest]=await Promise.all([api.get(path,true),api.get(dirPath),api.get(requestPath)]);
-  need(data(endRequest)?.status==="completed"&&equal(data(endDir).accounts,finalEntries)&&(deleting?!end:equal(publicEntry(data(end)),publicEntry(finalProfile))&&data(end).active===!!desiredActive),"Completion verification failed.");
+  need(data(endRequest)?.status==="completed"&&equal(data(endDir).accounts,finalEntries)&&(deleting?!end:equal(publicEntry(data(end)),publicEntry(finalProfile))&&data(end).active===!!desiredActive&&(!(reset||replacing)||data(end).passwordChangeRequired===false&&data(end).credentialsValidAfter===cutoff)),"Completion verification failed.");
   return {requestId,result};
  }catch(e){
   if(attempted){
