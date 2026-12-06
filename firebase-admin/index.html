@@ -17,13 +17,15 @@
 <label for="territory-supervisor">Supervisor name or account ID</label><input id="territory-supervisor" autocomplete="off" maxlength="160">
 <label for="territory-mode">Scope type</label><select id="territory-mode"><option value="reps">Selected representatives (all their sales)</option><option value="teams">Multiple teams</option></select>
 <label id="territory-list-label" for="territory-reps">Representative names or account IDs, one per line</label><textarea id="territory-reps" rows="4" autocomplete="off" style="width:100%;padding:10px;border:1px solid #c7d9db;border-radius:10px;font:inherit"></textarea>
+<div class="actions"><label for="territory-year">Published sales year <input id="territory-year" type="number" min="2000" max="2099" step="1" inputmode="numeric"></label><button id="territory-analyze" class="secondary" type="button" disabled>Analyze published sales</button></div>
+<p class="muted">Use the published year when the sales file has not changed. Review the assignment before publishing.</p>
 </details><div class="actions"><button id="preview" disabled>Analyze file</button><button id="publish" disabled>Publish to staging</button></div><div id="results" hidden><div class="metrics" id="metrics"></div><section id="daily-summary" hidden><h3>Distribution impact</h3><div class="metrics" id="daily-metrics"></div><p id="territory-preview" hidden></p><p id="daily-note" class="muted"></p></section><p id="summary" class="muted"></p><div class="tablewrap"><table><thead><tr><th>Date</th><th>Change</th><th>Rows</th><th>Compressed bytes</th></tr></thead><tbody id="days"></tbody></table></div></div></section>
 <div id="status" class="status" role="status" aria-live="polite">Connecting to Firebase…</div>
 </main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {analyzeDaily,publishDaily} from "./daily-update.js?v=20261206-supervisor-scopes";
+import {analyzeDaily,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261206-published-supervisor";
 import {safeReturn, adminLogout, protectBackNavigation} from "./admin-session.js?v=6";
 import {premiumConfirm} from "../premium-dialog.js?v=1";
 import {getFirestore,doc,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
@@ -69,7 +71,14 @@ function parse(buffer){
 }
 function manifestRef(year){return doc(db,"masterData",`staging-${year}`)}
 function chunkRef(year,date,hash,i){return doc(db,"masterData",`staging-${year}`,"chunks",`${date}_${hash}_${i}`)}
-function controls(){const a=authorized();$("territory-supervisor").disabled=busy;$("territory-reps").disabled=busy;$("territory-mode").disabled=busy;$("signIn").disabled=busy;$("file").disabled=busy;$("preview").disabled=busy||!a||!$("file").files.length;$("publish").disabled=busy||!a||!plan||(uploadMode==="daily"?!plan.daily?.writes:!plan.changes.length);$("logout").disabled=busy}
+function territoryInput(){
+ const supervisorId=$("territory-supervisor").value.trim(),entries=$("territory-reps").value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+ if(Boolean(supervisorId)!==Boolean(entries.length))throw Error("Enter both the supervisor and the selected names.");
+ return supervisorId?{supervisorId,mode:$("territory-mode").value,repIds:entries,teamNames:entries,areas:[]}:null;
+}
+function controls(){const a=authorized();
+ $("territory-year").disabled=busy;
+ $("territory-analyze").disabled=busy||!a||!$("territory-supervisor").value.trim()||!$("territory-reps").value.trim()||!/^20\d{2}$/.test($("territory-year").value);$("territory-supervisor").disabled=busy;$("territory-reps").disabled=busy;$("territory-mode").disabled=busy;$("signIn").disabled=busy;$("file").disabled=busy;$("preview").disabled=busy||!a||!$("file").files.length;$("publish").textContent=plan?.fromPublished?"Publish supervisor assignment":uploadMode==="daily"?"Publish daily update":"Publish to staging";$("publish").disabled=busy||!a||!plan||(uploadMode==="daily"?!plan.daily?.writes:!plan.changes.length);$("logout").disabled=busy}
 function clearPlan(){plan=null;$("results").hidden=true;$("daily-summary").hidden=true;$("daily-metrics").replaceChildren();$("days").replaceChildren();$("metrics").replaceChildren();controls()}
 function render(p){
  $("results").hidden=false;$("metrics").replaceChildren();
@@ -95,6 +104,7 @@ const showUpload=mode=>{
  $("admin-home").hidden=true;$("admin").hidden=false;
  const daily=mode==="daily";
  $("territory-options").hidden=!daily;$("territory-options").open=false;
+ $("territory-year").value=String(new Date().getFullYear());
  $("territory-mode").value="reps";text("territory-list-label","Representative names or account IDs, one per line");
  $("territory-supervisor").value=$("territory-reps").value="";
  text("upload-title",daily?"Daily Sales Update":"Upload sales workbook");
@@ -120,7 +130,18 @@ $("logout").addEventListener("click",async()=>{if(busy)return;clearPlan();try{aw
 $("home-logout").addEventListener("click",async()=>{if(busy)return;clearPlan();try{await adminLogout(auth)}catch(e){status(e.message,true)}});
 $("file").addEventListener("change",()=>{clearPlan();status(`File selected. Click Analyze file.`)});
 $("territory-mode").addEventListener("change",()=>{$("territory-reps").value="";text("territory-list-label",$("territory-mode").value==="teams"?"Team names from the workbook, one per line":"Representative names or account IDs, one per line");clearPlan();status("Scope type changed. Analyze again before publishing.");});
-for(const id of ["territory-supervisor","territory-reps"])$(id).addEventListener("input",()=>{clearPlan();status("Assignment changed. Analyze the file again before publishing.");});
+for(const id of ["territory-supervisor","territory-reps","territory-year"])$(id).addEventListener("input",()=>{clearPlan();status("Assignment changed. Analyze the file again before publishing.");});
+$("territory-analyze").addEventListener("click",async()=>{
+ if(busy||uploadMode!=="daily")return;
+ clearPlan();busy=true;controls();
+ try{
+  const territoryChange=territoryInput(),year=$("territory-year").value;
+  const p=await analyzePublishedSupervisor({db,year,territoryChange,assertAdmin,status});
+  if(p.daily.alreadyAssigned){status("This supervisor already has the selected assignment. No changes needed.");return;}
+  plan=p;render(p);showDaily(p.daily);
+  status("Published sales verified. Nothing has been changed. Review the scope and publish to apply it.");
+ }catch(e){clearPlan();status("Analysis failed: "+e.message,true);}finally{busy=false;controls();}
+});
 $("preview").addEventListener("click",async()=>{
  clearPlan();busy=true;controls();
  try{
@@ -142,10 +163,7 @@ $("preview").addEventListener("click",async()=>{
   changes.sort((a,b)=>a.date.localeCompare(b.date));if(changes.length)writes++;
   const masterPlan={year:parsed.year,rows:parsed.rows,totalValue:parsed.totalValue,totalUnits:parsed.totalUnits,base:old?.revision??null,days,changes,unchanged,bytes,writes,sourceBytes:file.size};
   if(uploadMode==="daily"){
-   const supervisorId=$("territory-supervisor").value.trim(),repIds=$("territory-reps").value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
-   if(Boolean(supervisorId)!==Boolean(repIds.length))throw Error("Enter both the supervisor and the selected names.");
-   const mode=$("territory-mode").value;
-   const territoryChange=supervisorId?{supervisorId,mode,repIds,teamNames:repIds,areas:[]}:null;
+   const territoryChange=territoryInput();
    const daily=await analyzeDaily({db,parsed,masterPlan,assertAdmin,status,territoryChange});
    plan={...masterPlan,daily};render(plan);showDaily(daily);
    status(daily.writes?"Daily release analysis complete. Nothing has been written. Review all dates, totals and quota before publishing.":"Master and employee datasets already synchronized. No writes required.");
@@ -160,9 +178,9 @@ $("publish").addEventListener("click",async()=>{
  if(uploadMode==="daily"){
   const d=p.daily;if(!d||!d.writes)return;
   const removed=p.changes.filter(c=>c.kind==="Removed").length;
-  if(!await premiumConfirm(`Publish the complete ${p.year} workbook and update ${d.users.length} employee datasets? Estimated writes: ${fmt(d.writes)}. Removed master days: ${removed}. Verify remaining Firebase quota. No account is activated.`,{title:"Publish daily sales",accept:"Publish"}))return;
+  if(!p.fromPublished&&!await premiumConfirm(`Publish the complete ${p.year} workbook and update ${d.users.length} employee datasets? Estimated writes: ${fmt(d.writes)}. Removed master days: ${removed}. Verify remaining Firebase quota. No account is activated.`,{title:"Publish daily sales",accept:"Publish"}))return;
   if(busy||plan!==p)return;
-  if(d.migration&&!await premiumConfirm("Restrict "+d.migration.after.name+" to the "+(d.migration.mode==="teams"?"selected teams":"selected representatives")+"? Other sales will no longer be included in this supervisor dashboard.",{title:"Confirm supervisor scope",accept:"Apply assignment"}))return;
+  if(d.migration&&!await premiumConfirm("Restrict "+d.migration.after.name+" to the "+(d.migration.mode==="teams"?"selected teams":"selected representatives")+"? Other sales will no longer be included in this supervisor dashboard.",{title:"Confirm supervisor scope",accept:p.fromPublished?"Publish assignment":"Apply assignment"}))return;
   if(busy||plan!==p)return;
   if(removed&&!await premiumConfirm(`WARNING: ${removed} previously published dates are absent from this workbook. Confirm that removing those dates is intentional.`,{title:"Confirm removed dates",tone:"danger",accept:"Remove dates"}))return;
   if(busy||plan!==p)return;
@@ -171,7 +189,7 @@ $("publish").addEventListener("click",async()=>{
    const result=await publishDaily({db,plan:d,assertAdmin,status});
    $("territory-supervisor").value=$("territory-reps").value="";
    clearPlan();
-   status(`DAILY RELEASE PUBLISHED\nYear: ${p.year}\nTransactions: ${fmt(p.rows)}\nAccounts: ${d.users.length}\nVerified changed chunks: ${fmt(result.verified)}\nEstimated writes: ${fmt(result.writes)}\nExisting access approvals remain unchanged. Old unreferenced chunks are retained pending cleanup.`);
+   status(`${p.fromPublished?"SUPERVISOR ASSIGNMENT PUBLISHED":"DAILY RELEASE PUBLISHED"}\nYear: ${p.year}\nTransactions: ${fmt(p.rows)}\nAccounts: ${d.users.length}\nVerified changed chunks: ${fmt(result.verified)}\nEstimated writes: ${fmt(result.writes)}\nExisting access approvals remain unchanged. Old unreferenced chunks are retained pending cleanup.`);
   }catch(e){plan=null;status(`Daily release stopped: ${e.message}\nAnalyze again before retrying. A failed final commit may require checking the release status. Unreferenced chunks may remain.`,true)}
   finally{publishing=false;busy=false;controls()}
   return;

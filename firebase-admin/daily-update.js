@@ -38,12 +38,44 @@ function sameDays(a,b){
  return keys.length===Object.keys(b).length&&keys.every(k=>a[k]?.hash===b[k]?.hash&&a[k]?.rows===b[k]?.rows&&a[k]?.chunks===b[k]?.chunks&&a[k]?.bytes===b[k]?.bytes);
 }
 function validEntry(e){return e&&/^[a-f0-9]{64}$/.test(e.hash)&&Number.isSafeInteger(e.chunks)&&e.chunks>0&&e.chunks<=100&&Number.isSafeInteger(e.rows)&&e.rows>0&&Number.isSafeInteger(e.bytes)&&e.bytes>0;}
+export async function analyzePublishedSupervisor({db,year:y,territoryChange,assertAdmin,status}){
+ assertAdmin();
+ if(!/^20\d{2}$/.test(y)||!territoryChange)fail("Enter a supervisor assignment and a valid published year.");
+ const [ms,rs]=await Promise.all([getDocFromServer(master(db,y)),getDocFromServer(release(db,y))]);
+ const m=ms.data(),r=rs.data();
+ if(!m||!r||m.schema!==1||r.schema!==1||m.year!==y||r.year!==y||!m.revision||!r.revision||m.revision!==r.sourceRevision||JSON.stringify(m.columns)!==JSON.stringify(COLS))fail("This year does not have a matching published sales release. Staging data cannot be used.");
+ if(!m.days||typeof m.days!=="object"||!Number.isSafeInteger(m.rows)||m.rows<1||!Number.isFinite(m.totalValue)||!Number.isFinite(m.totalUnits))fail("Invalid published dataset.");
+ const dates=Object.keys(m.days).sort(), decoder=new TextDecoder("utf-8",{fatal:true});
+ if(!dates.length||dates.length>366||dates.some(date=>!date.startsWith(y+"-")||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!validEntry(m.days[date])))fail("Invalid published dates.");
+ let done=0;
+ status("Reading the published year from Firebase. No workbook upload needed.");
+ const result=await parallel(dates,6,async date=>{
+  const meta=m.days[date],parts=[];
+  for(let i=0;i<meta.chunks;i++){
+   assertAdmin();
+   const doc=await getDocFromServer(masterPart(db,y,date,meta.hash,i)),value=doc.data();
+   if(!doc.exists()||value.schema!==1||value.date!==date||value.hash!==meta.hash||value.index!==i||!value.payload)fail("Published chunk verification failed: "+date);
+   parts.push(value.payload.toUint8Array());
+  }
+  if(parts.reduce((n,x)=>n+x.byteLength,0)!==meta.bytes)fail("Published chunk size mismatch: "+date);
+  const raw=new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  if(await hash(raw)!==meta.hash)fail("Published data checksum mismatch: "+date);
+  const rows=JSON.parse(decoder.decode(raw));
+  if(!Array.isArray(rows)||rows.length!==meta.rows||rows.some(x=>!Array.isArray(x)||x.length!==COLS.length||x[7]!==date))fail("Published row count or date mismatch: "+date);
+  done++;if(done%20===0||done===dates.length)status("Verified published days: "+done+"/"+dates.length);
+  return [date,rows.map(row=>JSON.stringify(row))];
+ });
+ const masterPlan={year:y,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,base:m.revision,days:m.days,changes:[],unchanged:dates.length,bytes:0,writes:0,sourceBytes:m.sourceBytes??0,publishedRelease:r.revision};
+ const daily=await analyzeDaily({db,parsed:{year:y,map:new Map(result)},masterPlan,territoryChange,assertAdmin,status});
+ return {...masterPlan,daily,fromPublished:true};
+}
 export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,territoryChange=null}){
  assertAdmin();
  const y=p.year;
  if(!/^\d{4}$/.test(y)||parsed.year!==y||!p.rows)fail("Invalid workbook year or empty data.");
  const [ms,ps,rs]=await Promise.all([getDocFromServer(master(db,y)),getDocsFromServer(collection(db,"users")),getDocFromServer(release(db,y))]);
  if(rev(ms)!==p.base)fail("Master changed during analysis. Analyze again.");
+ if(p.publishedRelease&&(rev(rs)!==p.publishedRelease||rs.data().sourceRevision!==p.base))fail("The published release changed. Analyze again.");
  if(ms.exists()&&(ms.data().schema!==1||ms.data().year!==y||JSON.stringify(ms.data().columns)!==JSON.stringify(COLS)))fail("Unknown master format.");
  if(rs.exists()&&(rs.data().schema!==1||rs.data().year!==y))fail("Unknown distribution format.");
  const profiles=ps.docs.map(validate).sort((a,b)=>a.id.localeCompare(b.id));
@@ -66,6 +98,7 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
    accessScope(after);migration={before,after,mode:teamMode?"teams":"reps"};
   }
  }
+ if(p.publishedRelease&&!migration)return {writes:0,alreadyAssigned:true};
  const hierarchyIndex=buildHierarchyIndex(profiles.map(u=>migration?.before.uid===u.uid?migration.after:u));
  const sourceRevision=p.changes.length?crypto.randomUUID():p.base;
  if(!sourceRevision)fail("Master revision missing.");
