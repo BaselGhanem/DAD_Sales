@@ -27,3 +27,9 @@ html,body,body :where(*:not(svg):not(svg *):not(i[class*="icon"]):not([class*="f
 body :where(h1,h2,h3,h4,h5,h6,legend,.home-title,.loader-greeting,.module-title){font-family:var(--dad-heading-font)!important}
 svg text{font-family:var(--dad-body-font)!important}
 
+
+#password-share{width:min(32rem,calc(100% - 2rem));text-align:start}
+#password-share .share-recipient{font-size:1.06rem;font-weight:800;color:#087878;margin:.8rem 0 .35rem;overflow-wrap:anywhere}
+#password-share .share-actions{margin-top:1rem;gap:.75rem}
+#password-share .share-actions a{color:#087878;font-weight:700}
+#password-share .status:empty{display:none}
