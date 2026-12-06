@@ -11,7 +11,7 @@ import {premiumConfirm} from "../premium-dialog.js?v=1";
 import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {accessScope,scopeKey,matchesAccessScope} from "./scope.js?v=1";
 import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=territory-1";
-import {territorySales} from "./territory-scope.js?v=1";
+import {territorySales} from "./territory-scope.js?v=2";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32",app=initializeApp(config,"dad-sales-admin"),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true}),fmt=n=>new Intl.NumberFormat("en-US").format(n);

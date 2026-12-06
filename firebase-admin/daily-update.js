@@ -2,7 +2,7 @@ import {collection,doc,getDocsFromServer,getDocFromServer,writeBatch,runTransact
 import {accessScope,scopeKey,matchesAccessScope,employeeReady,allowedYears} from "./scope.js?v=1";
 
 import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=territory-1";
-import {accountByLabel,makeTerritoryTeams,territorySales,territoryTeamPrefix} from "./territory-scope.js?v=1";
+import {accountByLabel,makeTerritoryTeams,makeMultiTeamScope,territorySales,territoryTeamPrefix} from "./territory-scope.js?v=2";
 const COLS=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
 const ROLES=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
 const encoder=new TextEncoder(),CHUNK=300000;
@@ -48,23 +48,25 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
  if(rs.exists()&&(rs.data().schema!==1||rs.data().year!==y))fail("Unknown distribution format.");
  const profiles=ps.docs.map(validate).sort((a,b)=>a.id.localeCompare(b.id));
  if(!profiles.length||profiles.length>200)fail("Unexpected employee count; review before publishing.");
+ const daily=[...parsed.map.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([date,rows])=>({date,rows:rows.slice().sort().map(v=>JSON.parse(v))}));
+ const all=daily.flatMap(d=>d.rows);
+ if(all.length!==p.rows||!daily.length)fail("Workbook row count mismatch.");
  let migration=null;
  if(territoryChange){
   const before=accountByLabel(profiles,"supervisor",territoryChange.supervisorId);
   const approved=allowedYears(before);
   if(approved.some(year=>year!==y))fail("This supervisor has another approved year. Use a coordinated multi-year scope change.");
   if(before.active&&!approved.includes(y))fail("Use the workbook for a year already approved for this supervisor.");
-  const teams=makeTerritoryTeams(profiles,territoryChange.repIds,territoryChange.areas);
+  const teamMode=territoryChange.mode==="teams";
+  if(territoryChange.mode&&!["reps","teams"].includes(territoryChange.mode))fail("Invalid supervisor scope type.");
+  const teams=teamMode?makeMultiTeamScope(territoryChange.teamNames,new Set(all.map(r=>r[4]))):makeTerritoryTeams(profiles,territoryChange.repIds,territoryChange.areas);
   if(JSON.stringify(teams)!==JSON.stringify(before.teams)){
    const team=before.team.startsWith(territoryTeamPrefix)?before.team:territoryTeamPrefix+crypto.randomUUID();
    const after={...before,team,teams,scopeVersion:before.scopeVersion+1};
-   accessScope(after);migration={before,after};
+   accessScope(after);migration={before,after,mode:teamMode?"teams":"reps"};
   }
  }
  const hierarchyIndex=buildHierarchyIndex(profiles.map(u=>migration?.before.uid===u.uid?migration.after:u));
- const daily=[...parsed.map.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([date,rows])=>({date,rows:rows.slice().sort().map(v=>JSON.parse(v))}));
- const all=daily.flatMap(d=>d.rows);
- if(all.length!==p.rows||!daily.length)fail("Workbook row count mismatch.");
  const sourceRevision=p.changes.length?crypto.randomUUID():p.base;
  if(!sourceRevision)fail("Master revision missing.");
  const previous=await parallel(profiles,8,u=>getDocFromServer(manifest(db,u.uid,y)));
@@ -159,7 +161,7 @@ export async function publishDaily({db,plan:p,assertAdmin,status}){
   if(p.migration){
    const {before,after}=p.migration;
    tx.update(profile(db,after.uid),{team:after.team,teams:after.teams,scopeVersion:after.scopeVersion,territoryScopeUpdatedAt:serverTimestamp()});
-   tx.set(doc(db,"auditLogs","territory-"+revision),{schema:1,operation:"territory-supervisor-scope",targetUid:after.uid,year:y,previousVersion:before.scopeVersion,scopeVersion:after.scopeVersion,recordedAt:serverTimestamp()});
+   tx.set(doc(db,"auditLogs","territory-"+revision),{schema:1,operation:"custom-supervisor-scope",scopeMode:p.migration.mode,targetUid:after.uid,year:y,previousVersion:before.scopeVersion,scopeVersion:after.scopeVersion,recordedAt:serverTimestamp()});
   }
   if(m.changes.length)tx.set(master(db,y),{schema:1,columns:COLS,revision:p.sourceRevision,year:y,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:m.sourceBytes,publishedAt:serverTimestamp()});
   const dates=Object.keys(m.days).sort();
