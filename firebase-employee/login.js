@@ -1,4 +1,4 @@
-import {createAccountPicker} from "./account-picker.js?v=20261206";
+import {createAccountPicker} from "./account-picker.js?v=20261206-keyboard";
 import {getDirectory,currentEmployee,login,route,logout,roleNames} from "./source.js?v=8-admin-password";
 const $=id=>document.getElementById(id),buttons=[...document.querySelectorAll("[data-role]")],single=new Set(["chronic","anti-infective","country-manager"]);
 const accountPicker=createAccountPicker($("username"));
