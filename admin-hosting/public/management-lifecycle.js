@@ -154,6 +154,7 @@ export async function perform(api,{operation,id,input,password,expected},progres
    need(authState.disabled,"Password change lock not verified.");
    if(reset&&!account.disabled||autoActivate)authState=await api.change(id,{disableUser:false});
    values={credentialsRotated:true,credentialsValidAfter:cutoff,passwordChangeRequired:false};
+   times.push("lastPasswordChangedAt");
    if(p.passwordChangeRequired===true){values.enrollmentStatus="completed";times.push("adminPasswordSetAt");}
    if(replacing){values={...values,...proposed,scopeVersion:p.scopeVersion+1};times.push("profileEditedAt");if(autoActivate)times.push("accessRestoredAt");}
   }else if(editing){
@@ -190,7 +191,7 @@ export async function perform(api,{operation,id,input,password,expected},progres
   else writes.push(write(path,{...values,active:!!desiredActive},fresh,times));
   progress("Committing and verifying account metadata…");await api.commit(writes);
   const [end,endDir,endRequest]=await Promise.all([api.get(path,true),api.get(dirPath),api.get(requestPath)]);
-  need(data(endRequest)?.status==="completed"&&equal(data(endDir).accounts,finalEntries)&&(deleting?!end:equal(publicEntry(data(end)),publicEntry(finalProfile))&&data(end).active===!!desiredActive&&(!(reset||replacing)||data(end).passwordChangeRequired===false&&data(end).credentialsValidAfter===cutoff)),"Completion verification failed.");
+  need(data(endRequest)?.status==="completed"&&equal(data(endDir).accounts,finalEntries)&&(deleting?!end:equal(publicEntry(data(end)),publicEntry(finalProfile))&&data(end).active===!!desiredActive&&(!(reset||replacing)||data(end).passwordChangeRequired===false&&data(end).credentialsValidAfter===cutoff&&Number.isFinite(Date.parse(data(end).lastPasswordChangedAt)))),"Completion verification failed.");
   for(const m of distribution.rebound){
    const persisted=data(await api.get(m.path));
    need(persisted?.revision===m.revision&&sameManifestScope(persisted,finalProfile),"Supervisor sales scope could not be verified.");

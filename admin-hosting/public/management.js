@@ -1,6 +1,7 @@
+import {passwordChangeTimes,passwordChangeMatches,passwordChangeDate} from "./password-tracking.js?v=20261206-password-tracking";
 import {mountPasswordShare} from "./password-share.js?v=2-inline";
 import {createApi,scopes,identityOf} from "./management-api.js";
-import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=20261206-full-editor";
+import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=20261206-password-tracking";
 const $=id=>document.getElementById(id),origin="https://dad-sales-50d3a.web.app";
 const passwordShare=mountPasswordShare($);
 let editorFinished=false;
@@ -14,7 +15,7 @@ const operations={
  suspend:["Suspend account","Immediately removes sales access and disables Authentication. Keeps the profile and historical sales."],
  delete:["Delete account","Permanently deletes the disabled Authentication identity and employee profile. Historical sales remain; the account ID cannot be reused."]
 };
-let authorization=null,expires=0,busy=false,writing=false,profiles=[],selected=null,lock=null,directory=[],requests=[],directoryIssue="",configured=false,editingClient=false;
+let authorization=null,expires=0,busy=false,writing=false,profiles=[],selected=null,lock=null,directory=[],requests=[],directoryIssue="",passwordDates=new Map(),configured=false,editingClient=false;
 const api=createApi(()=>authorization&&Date.now()<expires?authorization:null);
 const status=(message,tone="")=>{$("status").textContent=message;$("status").dataset.state=tone;};
 const error=message=>{$("editor-status").textContent=message;};
@@ -61,16 +62,18 @@ function renderMetrics(){
  $("metrics").replaceChildren(...[["Employee profiles",profiles.length],["Enabled accounts",profiles.filter(p=>p.active).length],[`Password set by admin pending`,profiles.filter(p=>p.active&&p.passwordChangeRequired===true).length],["Inactive data access",profiles.filter(p=>!p.active).length],["Outstanding requests",pending]].map(([label,value])=>{const card=node("div",undefined,"um-kpi");card.append(node("span",label),node("strong",value.toLocaleString("en-US")));return card;}));
 }
 function render(){
- const q=$("search").value.trim().toLocaleLowerCase(),role=$("role-filter").value,team=$("team-filter").value,access=$("access-filter").value,rows=$("rows");rows.replaceChildren();
- const shown=profiles.filter(p=>(!role||p.role===role)&&(!team||assigned(p).includes(team))&&(!access||(p.active?"active":"inactive")===access)&&(!q||[p.name,p.id,labels[p.role],...assigned(p)].join(" ").toLocaleLowerCase().includes(q)));
+ const q=$("search").value.trim().toLocaleLowerCase(),role=$("role-filter").value,team=$("team-filter").value,access=$("access-filter").value,password=$("password-filter").value,rows=$("rows");rows.replaceChildren();
+ const shown=profiles.filter(p=>(!role||p.role===role)&&(!team||assigned(p).includes(team))&&(!access||(p.active?"active":"inactive")===access)&&passwordChangeMatches(passwordDates.get(p.uid),password)&&(!q||[p.name,p.id,labels[p.role],...assigned(p)].join(" ").toLocaleLowerCase().includes(q)));
  $("count").textContent=shown.length+" of "+profiles.length+" employee profiles";
  for(const p of shown){
   const tr=node("tr"),identity=node("div",undefined,"um-identity");
   identity.append(node("span",String(p.name||"?").slice(0,1),"um-avatar"),node("strong",p.name));
   const visible=directory.some(e=>e.id===p.id);
-  cells(tr,[identity,p.id,labels[p.role],assigned(p).join(" · ")||"—",chip(p.active?"active":"inactive"),chip(visible?(p.active?"visible":"review"):"hidden"),action("Manage",()=>open(p))]);rows.append(tr);
+  const date=passwordDates.get(p.uid),passwordCell=date?node("time",passwordChangeDate(date),"um-password-date"):node("span","—");
+  if(date)passwordCell.dateTime=new Date(date).toISOString();
+  cells(tr,[identity,p.id,labels[p.role],assigned(p).join(" · ")||"—",chip(p.active?"active":"inactive"),chip(visible?(p.active?"visible":"review"):"hidden"),passwordCell,action("Manage",()=>open(p))]);rows.append(tr);
  }
- if(!shown.length)empty(rows,7,"No matching employees.");
+ if(!shown.length)empty(rows,8,"No matching employees.");
  controls();
 }
 function renderRequests(){
@@ -90,7 +93,7 @@ function renderRequests(){
  controls();
 }
 async function refresh(){
- const result=await loadRegistry(api);profiles=result.profiles;lock=result.lock;directory=result.directory;requests=result.requests;directoryIssue=result.directoryIssue;
+ const result=await loadRegistry(api);profiles=result.profiles;lock=result.lock;directory=result.directory;requests=result.requests;directoryIssue=result.directoryIssue;passwordDates=passwordChangeTimes(profiles,requests);
  options($("role-filter"),Object.entries(labels),"All roles");
  options($("team-filter"),[...new Set(profiles.flatMap(assigned))].sort().map(t=>[t,t]),"All teams");
  renderMetrics();render();renderRequests();
@@ -170,7 +173,7 @@ $("connect").addEventListener("click",()=>{
 });
 $("disconnect").addEventListener("click",()=>{if(!busy)disconnect();});
 $("refresh").addEventListener("click",async()=>{if(busy)return;busy=true;controls();try{await refresh();}catch(e){status(e.message,"error");}finally{busy=false;controls();}});
-$("create").onclick=()=>open(null);$("search").addEventListener("input",render);for(const id of ["role-filter","team-filter","access-filter"])$(id).addEventListener("change",render);$("clear-filters").onclick=()=>{for(const id of ["search","role-filter","team-filter","access-filter"])$(id).value="";render();};$("request-filter").addEventListener("change",renderRequests);$("hide-inactive").onclick=hideNames;$("client-toggle").onclick=()=>{if(busy||connected())return;editingClient=!editingClient;controls();if(editingClient)$("client").focus();};
+$("create").onclick=()=>open(null);$("search").addEventListener("input",render);for(const id of ["role-filter","team-filter","access-filter","password-filter"])$(id).addEventListener("change",render);$("clear-filters").onclick=()=>{for(const id of ["search","role-filter","team-filter","access-filter","password-filter"])$(id).value="";render();};$("request-filter").addEventListener("change",renderRequests);$("hide-inactive").onclick=hideNames;$("client-toggle").onclick=()=>{if(busy||connected())return;editingClient=!editingClient;controls();if(editingClient)$("client").focus();};
 $("operation").addEventListener("change",updateEditor);
 $("show-password").addEventListener("change",()=>{$("new-password").type=$("confirm-password").type=$("show-password").checked?"text":"password";});
 $("cancel").onclick=$("editor-close").onclick=()=>{if(!busy)$("editor").close();};
