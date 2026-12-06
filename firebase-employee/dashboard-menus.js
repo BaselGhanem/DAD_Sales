@@ -89,7 +89,7 @@ function mount(){
      choose(){input.click();}
     }));
    }});
-  }else if(period?.closest("#dashboard")){
+  }else if(period?.closest("#dashboard,#customerProfile")){
    const inputs=[...period.parentElement.querySelectorAll('.dates input[type="date"]')];
    if(inputs.length!==2)return;
    e.preventDefault();e.stopPropagation();
@@ -98,7 +98,7 @@ function mount(){
  },true);
  const enhanced=new WeakMap();
  function syncSelects(){
-  for(const el of document.querySelectorAll("#dashboard select")){
+  for(const el of document.querySelectorAll("#dashboard select,#customerProfile select")){
    if(el.id==="oppItem")continue;
    let button=enhanced.get(el);
    if(!button){
@@ -124,12 +124,13 @@ function mount(){
   if(b.hidden!==el.hidden)b.hidden=el.hidden;
   if(b.disabled!==(el.disabled||!el.options.length))b.disabled=el.disabled||!el.options.length;
  }
- const host=document.getElementById("dashboard");
- if(host){
+ const hosts=document.querySelectorAll("#dashboard,#customerProfile");
+ if(hosts.length){
   syncSelects();
-  new MutationObserver(records=>{
+  const observer=new MutationObserver(records=>{
    if(frame||records.every(r=>r.target.closest?.(".dashboard-menu-trigger")))return;
    frame=requestAnimationFrame(()=>{frame=0;syncSelects();});
-  }).observe(host,{subtree:true,childList:true,attributes:true,attributeFilter:["disabled","hidden","selected"]});
+  });
+  for(const host of hosts)observer.observe(host,{subtree:true,childList:true,attributes:true,attributeFilter:["disabled","hidden","selected"]});
  }
 }
