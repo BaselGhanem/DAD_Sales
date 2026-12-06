@@ -4,7 +4,7 @@
   "short_name": "DAD Sales",
   "lang": "en",
   "dir": "ltr",
-  "start_url": "./index.html",
+  "start_url": "./firebase-employee/",
   "scope": "./",
   "display": "standalone",
   "background_color": "#edf3f5",

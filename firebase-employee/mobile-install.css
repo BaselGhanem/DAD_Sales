@@ -33,3 +33,6 @@ html[data-entry-mode="install"] .install-dialog{
 }
 html[data-entry-mode="install"] .install-dialog::backdrop{background:#06121bd9}
 html[data-entry-mode="install"] .install-dialog p{line-height:1.75;white-space:pre-line}
+
+#mobile-install-status{position:absolute;top:calc(50% + 49px);inset-inline:20px;text-align:center;color:#c7e9e6;font:600 13px Almarai,system-ui,sans-serif}
+#mobile-install-status[hidden]{display:none!important}

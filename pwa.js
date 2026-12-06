@@ -3,6 +3,9 @@ const script = document.currentScript;
 const workerURL = new URL("sw.js", script.src);
 let prompt,installed=false;
 const gated=document.documentElement.dataset.entryMode===`install`;
+const n=navigator,ios=/iPad|iPhone|iPod/i.test(n.userAgent)||(n.platform===`MacIntel`&&n.maxTouchPoints>1);
+const installStatus=document.getElementById(`mobile-install-status`);
+const showStatus=message=>{if(installStatus){installStatus.textContent=message;installStatus.hidden=!message;}};
 const standalone = () => matchMedia(`(display-mode: standalone)`).matches || navigator.standalone;
 const button = gated?document.getElementById(`mobile-install-button`):document.createElement(`button`);
 if(!gated){button.type=`button`;button.className=`install-button`;button.textContent=`Install app`;button.hidden=standalone();}
@@ -14,9 +17,10 @@ const close = document.createElement(`button`); close.textContent = `Done`; clos
 title.id=`pwa-install-title`;dialog.setAttribute(`aria-labelledby`,title.id);
 dialog.append(title,text,close);
 if(!gated)(document.getElementById(`install-slot`)||document.body).append(button);
-document.body.append(dialog);
-window.addEventListener(`beforeinstallprompt`, event => {event.preventDefault(); prompt = event; if(!standalone()) button.hidden = false;});
+if(!gated||ios)document.body.append(dialog);
+window.addEventListener(`beforeinstallprompt`, event => {event.preventDefault(); prompt = event;showStatus(``); if(!standalone()) button.hidden = false;});
 button.onclick = async () => {
+ showStatus(``);
  if(prompt){
   const current=prompt;prompt=null;button.disabled=true;
   try{
@@ -26,17 +30,27 @@ button.onclick = async () => {
    return;
   }catch{}finally{button.disabled=false;}
  }
- const n=navigator,ios=/iPad|iPhone|iPod/i.test(n.userAgent)||(n.platform===`MacIntel`&&n.maxTouchPoints>1);
+ if(gated&&!ios){
+  if(installed){showStatus(`DAD Sales is installed.`);return;}
+  if(typeof n.install===`function`){
+   button.disabled=true;
+   try{await n.install();installed=true;showStatus(`DAD Sales is installed.`);return;}
+   catch(error){if(error?.name===`AbortError`)return;}
+   finally{button.disabled=false;}
+  }
+  showStatus(`Installation is unavailable in this tab.`);
+  return;
+ }
  text.textContent=installed
   ?`Open DAD Sales from its icon on your home screen.`
   :ios
    ?`1. Open this link in Safari.\n2. Tap Share → Add to Home Screen.\n3. Turn on Open as Web App if shown, then tap Add.\n4. Open DAD Sales from your home screen to sign in.`
-   :`Open this page in Chrome, tap ⋮, then choose Install app or Add to Home screen. After installing, open DAD Sales from your home screen to sign in.`;
+   :`Your browser has not made installation available here.`;
  if(!dialog.open)dialog.showModal();
 };
-window.addEventListener(`appinstalled`,()=>{installed=true;if(!gated)button.hidden=true;prompt=null});
+window.addEventListener(`appinstalled`,()=>{installed=true;if(!gated)button.hidden=true;else showStatus(`DAD Sales is installed.`);prompt=null});
 if(`serviceWorker` in navigator){
  const register=()=>navigator.serviceWorker.register(workerURL,{updateViaCache:`none`}).catch(()=>{});
- if(document.readyState===`complete`)register();else window.addEventListener(`load`,register,{once:true});
+ register();
 }
 })();

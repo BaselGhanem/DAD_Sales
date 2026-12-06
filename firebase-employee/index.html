@@ -1,11 +1,11 @@
-<!doctype html><html lang="en" dir="ltr"><head><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="../typography.css?v=20261202"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="../manifest.webmanifest"><script defer src="../pwa.js?v=20261206-mobile-install"></script><meta name="theme-color" content="#099999"><title>DAD Sales | Employee sign in</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="../styles.css?v=20261110_english"><link rel="icon" type="image/png" href="../assets/dad-sales-icon-v2-192.png"><link rel="apple-touch-icon" href="../assets/dad-sales-icon-v2-192.png"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="stylesheet" href="../mobile.css?v=20261206-no-pull-refresh"><link rel="stylesheet" href="../selection.css?v=20261110_english"><link rel="stylesheet" href="../interface.css?v=20261111_design"><link rel="stylesheet" href="../portal-entry.css?v=20261206-title-and-logo"><script src="../portal-motion.js?v=20261111_signal" defer></script><script>
+<!doctype html><html lang="en" dir="ltr"><head><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="../typography.css?v=20261202"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="../manifest.webmanifest"><script defer src="../pwa.js?v=20261206-native-install"></script><meta name="theme-color" content="#099999"><title>DAD Sales | Employee sign in</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="../styles.css?v=20261110_english"><link rel="icon" type="image/png" href="../assets/dad-sales-icon-v2-192.png"><link rel="apple-touch-icon" href="../assets/dad-sales-icon-v2-192.png"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="stylesheet" href="../mobile.css?v=20261206-no-pull-refresh"><link rel="stylesheet" href="../selection.css?v=20261110_english"><link rel="stylesheet" href="../interface.css?v=20261111_design"><link rel="stylesheet" href="../portal-entry.css?v=20261206-title-and-logo"><script src="../portal-motion.js?v=20261111_signal" defer></script><script>
 (() => {
  const n=navigator,standalone=n.standalone===true||matchMedia("(display-mode: standalone)").matches||matchMedia("(display-mode: minimal-ui)").matches;
  const mobile=n.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod|Windows Phone/i.test(n.userAgent)||(n.platform==="MacIntel"&&n.maxTouchPoints>1);
  if(mobile&&!standalone)document.documentElement.dataset.entryMode="install";
 })();
 </script>
-<link rel="stylesheet" href="./mobile-install.css?v=20261206"><link rel="stylesheet" href="./account-picker.css?v=20261206">
+<link rel="stylesheet" href="./mobile-install.css?v=20261206-native-install"><link rel="stylesheet" href="./account-picker.css?v=20261206">
 <script type="module">if(document.documentElement.dataset.entryMode!=="install")import("./login.js?v=20261206-account-picker");</script>
 </head><body class="portal-entry">
 <div id="loader" class="loader" role="status" aria-label="Preparing your sales portal"><img class="loader-logo" src="https://www.dadgroup.com/wp-content/uploads/2023/11/uplift-dad-website-05.png" alt="Dar Al-Dawaa"><h1>DAD <span>Sales</span></h1><p>Every number holds an opportunity</p><div class="loader-track" aria-hidden="true"><span></span></div><small>Preparing your sales portal</small></div>
@@ -15,6 +15,7 @@
     <span>Install App</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>
   </button>
+  <p id="mobile-install-status" role="status" hidden></p>
 </main>
 <div id="app" class="shell" inert>
 <header class="entry-header">
