@@ -1,0 +1,41 @@
+#account-picker-trigger[hidden]{display:none!important}
+#account-picker-trigger{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ box-sizing:border-box;width:100%;min-height:52px;padding:10px 14px;text-align:start;
+ color:#3f5f69;background:#f1f7f8;border:1px solid #cadde1;border-radius:13px;
+ font:700 15px Almarai,system-ui,sans-serif;box-shadow:none;
+}
+#account-picker-trigger.has-selection{color:#183b47}
+#account-picker-trigger svg{flex:none}
+#account-picker-trigger:focus-visible,#account-picker .account-picker-row:focus-visible,#account-picker-close:focus-visible,#account-picker-search:focus-visible{outline:2px solid #76ddcd;outline-offset:1px}
+#account-picker{
+ position:fixed;inset:auto 0 0;margin:0 auto;box-sizing:border-box;width:min(100%,600px);max-width:none;
+ max-height: min(82vh,640px);max-height:min(82dvh,640px);overflow:hidden;
+ padding:0 0 max(12px,env(safe-area-inset-bottom));border:1px solid #a6dfda24;border-bottom:0;border-radius:27px 27px 0 0;
+ color:#f3fafb;background:radial-gradient(ellipse at 12% 0,#193f45,transparent 65%),#13212a;box-shadow:0 -18px 70px #0005;
+ font-family:Almarai,system-ui,sans-serif;color-scheme:dark;
+}
+#account-picker[open]{display:flex;flex-direction:column;animation:account-slide .18s ease-out}
+@keyframes account-slide{from{transform:translateY(10px);opacity:.7}to{transform:translateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){#account-picker[open]{animation:none}}
+#account-picker::backdrop{background:#0818209c;backdrop-filter:blur(5px)}
+.account-picker-head{padding:12px 17px 8px}
+.account-picker-handle{display:block;width:30px;height:3px;margin:0 auto 9px;border-radius:9px;background:#a7d5d153}
+.account-picker-titlebar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.account-picker-titlebar h2{margin:0;color:#f3fafb;font-size:20px;letter-spacing:-.025em}
+#account-picker-close{display:grid;place-items:center;min-width:44px;min-height:44px;border:0;border-radius:50%;background:#e0fcf314;color:#f3fafb;font-size:25px;padding:0;box-shadow:none}
+.account-picker-searchbox{display:flex;align-items:center;gap:9px;box-sizing:border-box;min-height:46px;margin-top:8px;padding:0 12px;border-radius:13px;background:#e0fcf314;color:#a7c9cc}
+#account-picker-search{min-width:0;width:100%;border:0;box-shadow:none;background:transparent;color:#f3fafb;font:400 16px Almarai,system-ui,sans-serif;padding:9px 1px}
+#account-picker-search::placeholder{color:#b2cbce}
+#account-picker-status{margin:10px 2px 1px;color:#b4cace;font-size:12px}
+#account-picker-list{min-height:0;overflow:auto;overscroll-behavior:contain;padding:3px 12px 8px}
+#account-picker .account-picker-row{
+ display:flex;align-items:center;width:100%;gap:12px;min-height:53px;margin:2px 0;padding:7px 10px;
+ text-align:start;border:0;border-radius:12px;background:transparent;color:#f1fafb;box-shadow:none;
+}
+#account-picker .account-picker-row:active,#account-picker .account-picker-row[aria-pressed="true"]{background:#79dfc91a}
+.account-picker-name{min-width:0;overflow-wrap:anywhere;font-size:15px;font-weight:700}
+.account-picker-avatar{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:10px;background:#a3efdf16;color:#a9ebde;font-size:16px;font-weight:700}
+.account-picker-mark{margin-inline-start:auto;visibility:hidden;color:#96efda;font-weight:800}
+.account-picker-row[aria-pressed="true"] .account-picker-mark{visibility:visible}
+.account-picker-empty{margin:8px 12px 15px;color:#bacdd1}
