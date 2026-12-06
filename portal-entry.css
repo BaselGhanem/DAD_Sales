@@ -331,3 +331,10 @@
   .portal-entry .entry-access .role-card strong { font-size: 14px; }
   .portal-entry .entry-access .role-card::after { width: 26px; height: 26px; }
 }
+
+/* A navigation shortcut only; authorization stays in Admin Center. */
+.portal-entry .entry-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.portal-entry .entry-admin{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border-radius:12px;border:1px solid #09999936;color:#087777;background:#09999910;text-decoration:none;font-size:13px;font-weight:750}
+.portal-entry .entry-admin:hover{background:#09999920}
+.portal-entry .entry-admin:focus-visible{outline:2px solid #099999;outline-offset:3px}
+@media(max-width:375px){.portal-entry .entry-admin{padding:9px}.portal-entry .entry-admin span{display:none}}
