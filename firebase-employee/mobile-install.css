@@ -1,0 +1,35 @@
+#mobile-install {display:none}
+html[data-entry-mode="install"],html[data-entry-mode="install"] body {
+ margin:0;color:#f6fafb;background:#0b202e;min-height:100%;
+}
+html[data-entry-mode="install"] #app,html[data-entry-mode="install"] #loader {display:none!important}
+html[data-entry-mode="install"] #mobile-install {
+ display:grid;place-items:center;position:relative;isolation:isolate;overflow:hidden;
+ min-height:100vh;min-height:100svh;
+ padding:max(22px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+ background:radial-gradient(ellipse at 50% 36%,#156b70 0%,#123644 42%,#0a1b28 83%);
+ box-sizing:border-box;
+}
+#mobile-install::before {
+ content:"";position:absolute;z-index:-1;pointer-events:none;
+ width:min(84vw,27rem);aspect-ratio:1;border:1px solid #b5f4e52c;border-radius:50%;
+ box-shadow:0 0 0 26px #a3f8e00b,0 0 0 58px #a3f8e00a,inset 0 0 50px #75e3d21a;
+ background:radial-gradient(circle,#68e8d21c,transparent 72%);
+}
+#mobile-install-button {
+ display:flex;align-items:center;gap:13px;width:min(100%,22rem);min-height:76px;margin:0;
+ padding:10px 15px;font:800 clamp(19px,5vw,25px) Almarai,system-ui,sans-serif;letter-spacing:-.035em;
+ color:#092b34;background:linear-gradient(115deg,#f7fffe,#bcf0e5);border:1px solid #eafff8;border-radius:23px;
+ box-shadow:0 18px 46px #04182190,inset 0 1px 1px white;text-align:start;
+}
+#mobile-install-button:focus-visible{outline:3px solid white;outline-offset:5px}
+#mobile-install-button:active{transform:translateY(1px)}
+#mobile-install-button img{width:46px;height:46px;border-radius:13px;flex:none}
+#mobile-install-button svg{width:22px;height:22px;margin-inline-start:auto;flex:none}
+#mobile-install-button:disabled{opacity:.72}
+html[data-entry-mode="install"] .install-dialog{
+ color:#143745;background:#effbf8;border:1px solid #ceebe5;border-radius:22px;
+ width:min(calc(100% - 36px),400px);padding:24px;box-sizing:border-box;box-shadow:0 14px 64px #0007;
+}
+html[data-entry-mode="install"] .install-dialog::backdrop{background:#06121bd9}
+html[data-entry-mode="install"] .install-dialog p{line-height:1.75;white-space:pre-line}
