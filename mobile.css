@@ -38,3 +38,8 @@ footer{margin-bottom:10px}
 @media(display-mode:standalone){.install-button{display:none!important}}
 
 @media(max-width:680px){td{font-size:13px;line-height:1.85;padding:6px 0}.customer-link{font-size:13px}.section-head h2{font-size:15px}}
+
+/* Suppress the browser refresh gesture at the root without disabling scrolling. */
+@media (any-pointer: coarse) {
+  html, body { overscroll-behavior-y: none; }
+}
