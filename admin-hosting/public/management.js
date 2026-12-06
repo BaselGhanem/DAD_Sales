@@ -1,4 +1,4 @@
-import {passwordChangeTimes,passwordChangeMatches,passwordChangeDate} from "./password-tracking.js?v=20261206-password-tracking";
+import {passwordChangeTimes,passwordChangeDate} from "./password-tracking.js?v=20261206-password-tracking";
 import {mountPasswordShare} from "./password-share.js?v=2-inline";
 import {createApi,scopes,identityOf} from "./management-api.js";
 import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=20261206-password-tracking";
@@ -52,18 +52,37 @@ function controls(){
  for(const b of $("rows").querySelectorAll("button"))b.disabled=busy||!online||blocked;
  for(const b of $("requests").querySelectorAll("button"))b.disabled=busy||!online||locked();
 }
-function options(el,items,first){
- const current=el.value;el.replaceChildren(new Option(first,""));
- for(const [value,label] of items)el.add(new Option(label,value));
- if([...el.options].some(x=>x.value===current))el.value=current;
+const employeeFilters={
+ "role-filter":{all:"All roles",values:p=>[p.role],label:v=>labels[v]},
+ "team-filter":{all:"All teams",values:assigned,label:v=>v},
+ "access-filter":{all:"All statuses",values:p=>[p.active?"active":"inactive"],label:v=>({active:"Active",inactive:"Inactive"})[v]},
+ "password-filter":{all:"All passwords",values:p=>[passwordDates.has(p.uid)?"changed":"not-recorded"],label:v=>({changed:"Changed","not-recorded":"No change recorded"})[v]}
+};
+const employeeFilterIds=Object.keys(employeeFilters);
+function linkedEmployees(){
+ const query=$("search").value.trim().toLocaleLowerCase();
+ const selected=Object.fromEntries(employeeFilterIds.map(id=>[id,$(id).value]));
+ const entries=profiles.filter(p=>!query||[p.name,p.id,labels[p.role],...assigned(p)].join(" ").toLocaleLowerCase().includes(query)).map(p=>({p,values:Object.fromEntries(employeeFilterIds.map(id=>[id,employeeFilters[id].values(p)]))}));
+ const matches=(entry,except)=>employeeFilterIds.every(id=>id===except||!selected[id]||entry.values[id].includes(selected[id]));
+ for(const id of employeeFilterIds){
+  const select=$(id),spec=employeeFilters[id],current=selected[id];
+  const available=new Set(entries.filter(entry=>matches(entry,id)).flatMap(entry=>entry.values[id]));
+  // Retain the current selection when search or new data leaves it with no matches.
+  const keys=[...new Set([...available,...(current?[current]:[])])].sort((a,b)=>spec.label(a).localeCompare(spec.label(b)));
+  const items=keys.map(key=>[key,spec.label(key)+(available.has(key)?"":" (no matches)")]);
+  const options=[[ "",spec.all],...items];
+  if(select.options.length!==options.length||options.some(([value,label],i)=>select.options[i].value!==value||select.options[i].text!==label)){
+   select.replaceChildren(...options.map(([value,label])=>new Option(label,value)));select.value=current;
+  }
+ }
+ return entries.filter(entry=>matches(entry)).map(entry=>entry.p);
 }
 function renderMetrics(){
  const pending=requests.filter(r=>!["completed","cancelled"].includes(r.status)).length;
  $("metrics").replaceChildren(...[["Employee profiles",profiles.length],["Enabled accounts",profiles.filter(p=>p.active).length],[`Password set by admin pending`,profiles.filter(p=>p.active&&p.passwordChangeRequired===true).length],["Inactive data access",profiles.filter(p=>!p.active).length],["Outstanding requests",pending]].map(([label,value])=>{const card=node("div",undefined,"um-kpi");card.append(node("span",label),node("strong",value.toLocaleString("en-US")));return card;}));
 }
 function render(){
- const q=$("search").value.trim().toLocaleLowerCase(),role=$("role-filter").value,team=$("team-filter").value,access=$("access-filter").value,password=$("password-filter").value,rows=$("rows");rows.replaceChildren();
- const shown=profiles.filter(p=>(!role||p.role===role)&&(!team||assigned(p).includes(team))&&(!access||(p.active?"active":"inactive")===access)&&passwordChangeMatches(passwordDates.get(p.uid),password)&&(!q||[p.name,p.id,labels[p.role],...assigned(p)].join(" ").toLocaleLowerCase().includes(q)));
+ const rows=$("rows"),shown=linkedEmployees();rows.replaceChildren();
  $("count").textContent=shown.length+" of "+profiles.length+" employee profiles";
  for(const p of shown){
   const tr=node("tr"),identity=node("div",undefined,"um-identity");
@@ -94,8 +113,6 @@ function renderRequests(){
 }
 async function refresh(){
  const result=await loadRegistry(api);profiles=result.profiles;lock=result.lock;directory=result.directory;requests=result.requests;directoryIssue=result.directoryIssue;passwordDates=passwordChangeTimes(profiles,requests);
- options($("role-filter"),Object.entries(labels),"All roles");
- options($("team-filter"),[...new Set(profiles.flatMap(assigned))].sort().map(t=>[t,t]),"All teams");
  renderMetrics();render();renderRequests();
  if(locked()){status("Review required: an unfinished account operation is locked. Request: "+lock.requestId+". Do not retry until reviewed.","error");return false;}
  if(directoryIssue){status("Directory requires review: "+directoryIssue+" Account changes are blocked until resolved.","error");return false;}
@@ -173,7 +190,7 @@ $("connect").addEventListener("click",()=>{
 });
 $("disconnect").addEventListener("click",()=>{if(!busy)disconnect();});
 $("refresh").addEventListener("click",async()=>{if(busy)return;busy=true;controls();try{await refresh();}catch(e){status(e.message,"error");}finally{busy=false;controls();}});
-$("create").onclick=()=>open(null);$("search").addEventListener("input",render);for(const id of ["role-filter","team-filter","access-filter","password-filter"])$(id).addEventListener("change",render);$("clear-filters").onclick=()=>{for(const id of ["search","role-filter","team-filter","access-filter","password-filter"])$(id).value="";render();};$("request-filter").addEventListener("change",renderRequests);$("hide-inactive").onclick=hideNames;$("client-toggle").onclick=()=>{if(busy||connected())return;editingClient=!editingClient;controls();if(editingClient)$("client").focus();};
+$("create").onclick=()=>open(null);$("search").addEventListener("input",render);for(const id of employeeFilterIds)$(id).addEventListener("change",render);$("clear-filters").onclick=()=>{for(const id of ["search",...employeeFilterIds])$(id).value="";render();};$("request-filter").addEventListener("change",renderRequests);$("hide-inactive").onclick=hideNames;$("client-toggle").onclick=()=>{if(busy||connected())return;editingClient=!editingClient;controls();if(editingClient)$("client").focus();};
 $("operation").addEventListener("change",updateEditor);
 $("show-password").addEventListener("change",()=>{$("new-password").type=$("confirm-password").type=$("show-password").checked?"text":"password";});
 $("cancel").onclick=$("editor-close").onclick=()=>{if(!busy)$("editor").close();};
