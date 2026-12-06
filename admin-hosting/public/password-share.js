@@ -1,5 +1,4 @@
 const PORTAL="https://baselghanem.github.io/DAD_Sales/";
-const WHATSAPP="https://web.whatsapp.com/";
 const DRAFT_TTL=120_000;
 
 export function passwordMessage(name,password){
@@ -14,12 +13,12 @@ export function passwordMessage(name,password){
  ].join("\n\n");
 }
 
-export function mountPasswordShare($,{clipboard=()=>navigator.clipboard,open=url=>window.open(url,"_blank","noopener,noreferrer"),expiry=DRAFT_TTL}={}){
- const editor=$("editor"),button=$("password-share-copy"),note=$("password-share-status"),link=$("password-share-open");
+export function mountPasswordShare($,{clipboard=()=>navigator.clipboard,onCopied=()=>{},expiry=DRAFT_TTL}={}){
+ const editor=$("editor"),button=$("password-share-copy"),note=$("password-share-status");
  let draft="",timer,sequence=0;
  function clear(){
   draft="";clearTimeout(timer);sequence++;button.disabled=true;
-  note.textContent="بيتفعّل بعد حفظ كلمة سر جديدة لحساب نشط.";link.hidden=true;
+  note.textContent="بيتفعّل بعد حفظ كلمة سر جديدة لحساب نشط.";
  }
  const hide=clear;
  button.onclick=async()=>{
@@ -34,10 +33,9 @@ export function mountPasswordShare($,{clipboard=()=>navigator.clipboard,open=url
    return;
   }
   if(ticket!==sequence||!editor.open)return;
-  draft="";clearTimeout(timer);
-  note.textContent="تم النسخ. اختر محادثة الموظف في واتساب والصق الرسالة.";
-  link.hidden=false;
-  try{open(WHATSAPP);}catch{/* Use the explicit link if the browser blocks opening. */}
+  clear();
+  editor.close();
+  onCopied();
  };
  return {show(name,password){
   clear();

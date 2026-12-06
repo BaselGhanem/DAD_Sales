@@ -1,9 +1,9 @@
 import {passwordChangeTimes,passwordChangeDate} from "./password-tracking.js?v=20261206-password-tracking";
-import {mountPasswordShare} from "./password-share.js?v=2-inline";
+import {mountPasswordShare} from "./password-share.js?v=3-copy-close";
 import {createApi,scopes,identityOf} from "./management-api.js";
 import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=20261206-password-tracking";
 const $=id=>document.getElementById(id),origin="https://dad-sales-50d3a.web.app";
-const passwordShare=mountPasswordShare($);
+const passwordShare=mountPasswordShare($,{onCopied:()=>status("تم نسخ رسالة الموظف.","pass")});
 let editorFinished=false;
 const labels={rep:"Medical Representative",supervisor:"Supervisor",chronic:"Business Unit Chronic","anti-infective":"Business Unit Anti Infective","country-manager":"Country Manager"};
 const operations={
