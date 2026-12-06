@@ -29,7 +29,7 @@ function calculate(company,ownRows,customer,from,to,context){
  return {own,other,companySales,otherValue,net:S.sum(own),units:S.sum(own,`units`),last,products};
 }
 window.CustomerProfileMath={calculate};
-window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=false,chronicComparison=false,bonusView=null}){
+window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=false,chronicComparison=false,bonusView=null,tableMetrics=false}){
  let customer,context,inheritedContext,chart,page=1,otherPage=1,model,opener,profilePeriod=`custom`;
  const dialog=$(`customerProfile`),from=$(`profileFrom`),to=$(`profileTo`);
  const date=d=>d?d.split(`-`).reverse().join(`/`):`—`;
@@ -60,14 +60,14 @@ window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=
   }
  }
  const sortTransactions=rows=>[...rows].sort((a,b)=>b.date.localeCompare(a.date));
- function renderTransactions(rows,currentPage,{body,pageLabel,prev,next,count,showBonus=false}){
+ function renderTransactions(rows,currentPage,{body,pageLabel,prev,next,count,showBonus=false,showBonusRate=false}){
   const pages=Math.max(1,Math.ceil(rows.length/25));
   currentPage=Math.max(1,Math.min(currentPage,pages));
   $(body).innerHTML=rows.slice((currentPage-1)*25,currentPage*25).map(row=>{
    const bonus=row.bonus??null;
    const bonusCells=showBonus
     ?`<td data-label="${bonusColumns[0]}">${bonusView.quantity(bonus)}</td><td data-label="${bonusColumns[1]}">${bonusView.percent({bonus,units:row.units})}</td>`
-    :``;
+    :showBonusRate?`<td data-label="Bonus %">${bonusView.percent({bonus,units:row.units})}</td>`:``;
    return `<tr><td data-label="Date">${date(row.date)}</td><td data-label="Item">${esc(row.item)}</td><td data-label="Net sales">${fmt(row.value)}</td><td data-label="Units">${fmt(row.units)}</td>${bonusCells}</tr>`;
   }).join(``);
   $(pageLabel).textContent=`${currentPage} / ${pages}`;
@@ -80,13 +80,14 @@ window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=
   page=renderTransactions(sortTransactions(model.own),page,{body:`profileRows`,pageLabel:`profilePage`,prev:`profilePrev`,next:`profileNext`,count:`profileMovementsCount`,showBonus:!!bonusView});
  }
  function renderOtherTable(){
-  otherPage=renderTransactions(sortTransactions(model.other),otherPage,{body:`profileOtherRows`,pageLabel:`profileOtherPage`,prev:`profileOtherPrev`,next:`profileOtherNext`,count:`profileOtherCount`});
+  otherPage=renderTransactions(sortTransactions(model.other),otherPage,{body:`profileOtherRows`,pageLabel:`profileOtherPage`,prev:`profileOtherPrev`,next:`profileOtherNext`,count:`profileOtherCount`,showBonusRate:tableMetrics});
  }
  function renderOtherDetails(){
   if(!otherDetails)return;
   const units=new Map(S.aggregate(model.other,`item`,`units`));
+  const rates=tableMetrics?new Map(S.bonusSummary(model.other,`item`).map(total=>[total.name,bonusView.percent(total)])):null;
   $(`profileOtherItems`).innerHTML=S.aggregate(model.other,`item`).map(([item,value])=>
-   `<tr><td data-label="Item">${esc(item)}</td><td data-label="Net sales">${fmt(value)}</td><td data-label="Units">${fmt(units.get(item)??0)}</td></tr>`
+   `<tr><td data-label="Item">${esc(item)}</td><td data-label="Net sales">${fmt(value)}</td><td data-label="Units">${fmt(units.get(item)??0)}</td>${rates?`<td data-label="Bonus %">${rates.get(item)}</td>`:``}</tr>`
   ).join(``);
   $(`profileOtherEmpty`).hidden=model.other.length>0;
   $(`profileOtherTables`).hidden=!model.other.length;
@@ -116,7 +117,7 @@ window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=
    const transactions=rows.filter(row=>row.customer===customer&&row.date>=from.value&&row.date<=to.value&&
     inheritedContext.matchesArea(row)&&(!inheritedContext.months.size||inheritedContext.months.has(row.month))&&
     (followUp?items.has(row.item):!items.has(row.item)));
-   bonusView.renderCustomerDetails(bonusDetailPanel,scope,transactions);
+   bonusView.renderCustomerDetails(bonusDetailPanel,scope,transactions,tableMetrics);
   }
  }
  const bonusRows=bonusView&&model.own.filter(row=>
