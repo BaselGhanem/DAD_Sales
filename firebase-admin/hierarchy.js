@@ -1,4 +1,5 @@
 import {scopeKey} from "./scope.js?v=1";
+import {isTerritorySupervisor} from "./territory-scope.js?v=1";
 const leadership=new Set(["supervisor","chronic","anti-infective","country-manager"]);
 const business=new Set(["chronic","anti-infective"]);
 export function buildHierarchyIndex(profiles){
@@ -10,6 +11,7 @@ export function buildHierarchyIndex(profiles){
   map.set(team,name);teams.add(team);
  };
  for(const p of profiles){
+  if(isTerritorySupervisor(p))continue;
   if(typeof p.team==="string"&&p.team.trim())teams.add(p.team);
   if(Array.isArray(p.teams))for(const t of p.teams)if(typeof t==="string"&&t.trim())teams.add(t);
   if(p.role==="supervisor")add(supervisors,p.team,p.name,"supervisor");
@@ -18,7 +20,7 @@ export function buildHierarchyIndex(profiles){
  return {teams,supervisors,units};
 }
 export function hierarchyFor(p,index){
- if(!leadership.has(p.role))return null;
+ if(!leadership.has(p.role)||isTerritorySupervisor(p))return null;
  const allowed=p.role==="country-manager"?index.teams:p.role==="supervisor"?new Set([p.team]):new Set(p.teams);
  return {schema:1,scope:scopeKey(p),entries:[...allowed].filter(Boolean).sort().map(team=>({team,supervisor:index.supervisors.get(team)||"",businessUnit:index.units.get(team)||""}))};
 }

@@ -10,7 +10,8 @@ import {toCenter, adminLogout, protectBackNavigation} from "./admin-session.js?v
 import {premiumConfirm} from "../premium-dialog.js?v=1";
 import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {accessScope,scopeKey,matchesAccessScope} from "./scope.js?v=1";
-import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=1";
+import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=territory-1";
+import {territorySales} from "./territory-scope.js?v=1";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32",app=initializeApp(config,"dad-sales-admin"),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true}),fmt=n=>new Intl.NumberFormat("en-US").format(n);
@@ -68,12 +69,13 @@ $("analyze").addEventListener("click",async()=>{
  const users=[];let totalChunks=0,bytes=0,ownRows=0,compareRows=0;
  for(let k=0;k<profiles.length;k++){
   const u=profiles[k],old=prior[k];if(old&&old.schema!==1)throw Error(`Unknown user manifest schema.`);
-  const owned=all.filter(r=>own(u,r)),areas=new Set(owned.map(r=>r[3])),restrict=u.role==="chronic"||(u.role==="rep"&&owned.some(chronic));
+  const scoped=territorySales(u,profiles),owns=scoped||((r)=>own(u,r));
+  const owned=all.filter(owns),areas=new Set(owned.map(r=>r[3])),restrict=u.role==="chronic"||(u.role==="rep"&&owned.some(chronic));
   const days={},changes=[];let ownCount=0,compareCount=0,userBytes=0;
   for(const d of daily){
    const projected=[];
    for(const r of d.rows){
-    const isOwn=own(u,r),isCompare=(u.role==="country-manager"||areas.has(r[3]))&&(!restrict||chronic(r));
+    const isOwn=owns(r),isCompare=scoped?isOwn:(u.role==="country-manager"||areas.has(r[3]))&&(!restrict||chronic(r));
     if(!isOwn&&!isCompare)continue;
     if(isOwn)ownCount++;if(isCompare)compareCount++;
     const row=r.slice();if(u.role==="rep")row[11]=null;projected.push([Number(isOwn)+2*Number(isCompare),...row]);

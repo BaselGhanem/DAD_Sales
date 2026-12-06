@@ -1,7 +1,8 @@
 import {collection,doc,getDocsFromServer,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {accessScope,scopeKey,matchesAccessScope,employeeReady,allowedYears} from "./scope.js?v=1";
 
-import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=1";
+import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=territory-1";
+import {accountByLabel,makeTerritoryTeams,territorySales,territoryTeamPrefix} from "./territory-scope.js?v=1";
 const COLS=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
 const ROLES=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
 const encoder=new TextEncoder(),CHUNK=300000;
@@ -37,7 +38,7 @@ function sameDays(a,b){
  return keys.length===Object.keys(b).length&&keys.every(k=>a[k]?.hash===b[k]?.hash&&a[k]?.rows===b[k]?.rows&&a[k]?.chunks===b[k]?.chunks&&a[k]?.bytes===b[k]?.bytes);
 }
 function validEntry(e){return e&&/^[a-f0-9]{64}$/.test(e.hash)&&Number.isSafeInteger(e.chunks)&&e.chunks>0&&e.chunks<=100&&Number.isSafeInteger(e.rows)&&e.rows>0&&Number.isSafeInteger(e.bytes)&&e.bytes>0;}
-export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status}){
+export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,territoryChange=null}){
  assertAdmin();
  const y=p.year;
  if(!/^\d{4}$/.test(y)||parsed.year!==y||!p.rows)fail("Invalid workbook year or empty data.");
@@ -47,7 +48,20 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status}){
  if(rs.exists()&&(rs.data().schema!==1||rs.data().year!==y))fail("Unknown distribution format.");
  const profiles=ps.docs.map(validate).sort((a,b)=>a.id.localeCompare(b.id));
  if(!profiles.length||profiles.length>200)fail("Unexpected employee count; review before publishing.");
- const hierarchyIndex=buildHierarchyIndex(profiles);
+ let migration=null;
+ if(territoryChange){
+  const before=accountByLabel(profiles,"supervisor",territoryChange.supervisorId);
+  const approved=allowedYears(before);
+  if(approved.some(year=>year!==y))fail("This supervisor has another approved year. Use a coordinated multi-year scope change.");
+  if(before.active&&!approved.includes(y))fail("Use the workbook for a year already approved for this supervisor.");
+  const teams=makeTerritoryTeams(profiles,territoryChange.repIds,territoryChange.areas);
+  if(JSON.stringify(teams)!==JSON.stringify(before.teams)){
+   const team=before.team.startsWith(territoryTeamPrefix)?before.team:territoryTeamPrefix+crypto.randomUUID();
+   const after={...before,team,teams,scopeVersion:before.scopeVersion+1};
+   accessScope(after);migration={before,after};
+  }
+ }
+ const hierarchyIndex=buildHierarchyIndex(profiles.map(u=>migration?.before.uid===u.uid?migration.after:u));
  const daily=[...parsed.map.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([date,rows])=>({date,rows:rows.slice().sort().map(v=>JSON.parse(v))}));
  const all=daily.flatMap(d=>d.rows);
  if(all.length!==p.rows||!daily.length)fail("Workbook row count mismatch.");
@@ -59,16 +73,18 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status}){
  let ownRows=0,comparisonRows=0,userChunks=0,activeUnapproved=0,removedDays=0;
  for(let k=0;k<profiles.length;k++){
   assertAdmin();
-  const u=profiles[k],oldSnap=previous[k],old=oldSnap.exists()?oldSnap.data():null;
+  const before=profiles[k],u=migration?.before.uid===before.uid?migration.after:before,oldSnap=previous[k],old=oldSnap.exists()?oldSnap.data():null;
   if(old&&(old.schema!==1||old.year!==y||JSON.stringify(old.columns)!==JSON.stringify(["scopeFlag",...COLS])||old.testOnly===true))fail("Unexpected user manifest: "+u.id);
-  if(u.active&&allowedYears(u).includes(y)&&(!old||!matchesAccessScope(old,u)))fail("Active account scope changed or missing: "+u.id+". Resolve before publishing.");
+  if(u.active&&allowedYears(u).includes(y)&&(!old||!matchesAccessScope(old,before)))fail("Active account scope changed or missing: "+u.id+". Resolve before publishing.");
   if(u.active&&!allowedYears(u).includes(y))activeUnapproved++;
-  const owned=all.filter(r=>own(u,r)),areas=new Set(owned.map(r=>r[3])),restrict=u.role==="chronic"||(u.role==="rep"&&owned.some(chronic));
+  const scoped=territorySales(u,profiles);
+  const owns=scoped||((r)=>own(u,r));
+  const owned=all.filter(owns),areas=new Set(owned.map(r=>r[3])),restrict=u.role==="chronic"||(u.role==="rep"&&owned.some(chronic));
   const days={};let ownCount=0,compareCount=0,changedChunks=0;
   for(const d of daily){
    const projected=[];
    for(const r of d.rows){
-    const a=own(u,r),b=(u.role==="country-manager"||areas.has(r[3]))&&(!restrict||chronic(r));
+    const a=owns(r),b=scoped?a:(u.role==="country-manager"||areas.has(r[3]))&&(!restrict||chronic(r));
     if(!a&&!b)continue;
     if(a)ownCount++;
     if(b)compareCount++;
@@ -88,22 +104,23 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status}){
   removedDays+=removed;userChunks+=changedChunks;ownRows+=ownCount;comparisonRows+=compareCount;
   const hierarchy=hierarchyFor(u,hierarchyIndex);
   const changed=!old||!sameHierarchy(old.hierarchy,hierarchy)||old.sourceRevision!==sourceRevision||!matchesAccessScope(old,u)||!sameDays(old.days,days)||old.ownRows!==ownCount||old.comparisonRows!==compareCount||old.earliest!==daily[0].date||old.latest!==daily.at(-1).date;
-  users.push({u,hierarchy,key:guard(u),oldRevision:rev(oldSnap),changed,days,ownCount,compareCount,changedChunks,removed});
+  if(migration?.after.uid===u.uid&&!ownCount)fail("No workbook rows match the territory supervisor assignment. Nothing was published.");
+  users.push({u,hierarchy,key:guard(before),oldRevision:rev(oldSnap),changed,days,ownCount,compareCount,changedChunks,removed});
   status("Preparing permission-scoped datasets: "+(k+1)+"/"+profiles.length);
  }
  const changedUsers=users.filter(x=>x.changed).length;
  const needsRelease=!!p.changes.length||changedUsers>0||!rs.exists()||rs.data().sourceRevision!==sourceRevision||rs.data().accounts!==profiles.length;
- const writes=parts.length+Number(p.changes.length>0)+changedUsers+Number(needsRelease);
+ const writes=parts.length+Number(p.changes.length>0)+changedUsers+Number(needsRelease)+2*Number(!!migration);
  const reads=parts.length+profiles.length*4+6;
  const byteEstimate=encoder.encode(JSON.stringify({days:p.days,users:users.filter(x=>x.changed).map(x=>({days:x.days,scope:accessScope(x.u)}))})).length;
  if(byteEstimate>4500000)fail("Manifest transaction too large. Use quota-aware maintenance.");
- return {year:y,masterPlan:p,sourceRevision,oldRelease:rev(rs),users,parts,writes,reads,changedUsers,userChunks,masterChunks:parts.length-userChunks,needsRelease,ownRows,comparisonRows,removedDays,activeUnapproved,active:profiles.filter(x=>x.active).length,bytes:parts.reduce((a,c)=>a+c.part.length,0)};
+ return {year:y,masterPlan:p,sourceRevision,migration,oldRelease:rev(rs),users,parts,writes,reads,changedUsers,userChunks,masterChunks:parts.length-userChunks,needsRelease,ownRows,comparisonRows,removedDays,activeUnapproved,active:profiles.filter(x=>x.active).length,bytes:parts.reduce((a,c)=>a+c.part.length,0)};
 }
 export async function publishDaily({db,plan:p,assertAdmin,status}){
  assertAdmin();
  if(!p.writes)return {writes:0,verified:0};
  if(p.writes>15000)fail("Combined write estimate exceeds 15,000. Do not publish without a quota-aware plan.");
- const y=p.year,m=p.masterPlan;
+ const y=p.year,m=p.masterPlan,lock=doc(db,"system","account-operations-lock");
  const verify=async()=>{
   const [ms,rs,ps]=await Promise.all([getDocFromServer(master(db,y)),getDocFromServer(release(db,y)),getDocsFromServer(collection(db,"users"))]);
   if(rev(ms)!==m.base||rev(rs)!==p.oldRelease)fail("Master or distribution changed. Analyze again.");
@@ -131,12 +148,18 @@ export async function publishDaily({db,plan:p,assertAdmin,status}){
  const revision=crypto.randomUUID();
  await runTransaction(db,async tx=>{
   assertAdmin();
-  const [ms,rs]=await Promise.all([tx.get(master(db,y)),tx.get(release(db,y))]);
+  const [ms,rs,accountLock]=await Promise.all([tx.get(master(db,y)),tx.get(release(db,y)),p.migration?tx.get(lock):null]);
+  if(accountLock?.exists()&&accountLock.data().status!=="idle")fail("An account operation is still in progress.");
   if(rev(ms)!==m.base||rev(rs)!==p.oldRelease)fail("Master or release changed. Analyze again.");
   const snapshots=await Promise.all(p.users.map(async x=>[await tx.get(profile(db,x.u.uid)),await tx.get(manifest(db,x.u.uid,y))]));
   for(let i=0;i<p.users.length;i++){
    const x=p.users[i],[ps,old]=snapshots[i];
    if(guard(validate(ps))!==x.key||rev(old)!==x.oldRevision)fail("Profile or user manifest changed: "+x.u.id+". Analyze again.");
+  }
+  if(p.migration){
+   const {before,after}=p.migration;
+   tx.update(profile(db,after.uid),{team:after.team,teams:after.teams,scopeVersion:after.scopeVersion,territoryScopeUpdatedAt:serverTimestamp()});
+   tx.set(doc(db,"auditLogs","territory-"+revision),{schema:1,operation:"territory-supervisor-scope",targetUid:after.uid,year:y,previousVersion:before.scopeVersion,scopeVersion:after.scopeVersion,recordedAt:serverTimestamp()});
   }
   if(m.changes.length)tx.set(master(db,y),{schema:1,columns:COLS,revision:p.sourceRevision,year:y,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:m.sourceBytes,publishedAt:serverTimestamp()});
   const dates=Object.keys(m.days).sort();
