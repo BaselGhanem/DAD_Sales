@@ -5,10 +5,10 @@
  if(mobile&&!standalone)document.documentElement.dataset.entryMode="install";
 })();
 </script>
-<link rel="stylesheet" href="./mobile-install.css?v=20261206-install-recovery"><link rel="stylesheet" href="./account-picker.css?v=20261206-keyboard">
+<link rel="stylesheet" href="./mobile-install.css?v=20261206-install-recovery"><link rel="stylesheet" href="./account-picker.css?v=20261206-all-sheets">
 <script type="module">
 const root=document.documentElement;
-const openLogin=()=>import("./login.js?v=20261206-keyboard");
+const openLogin=()=>import("./login.js?v=20261206-all-sheets");
 if(root.dataset.entryMode!=="install")openLogin();
 else document.getElementById("mobile-install-continue").addEventListener("click",()=>{
  delete root.dataset.entryMode;openLogin();
