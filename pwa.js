@@ -5,7 +5,11 @@ let prompt,installed=false;
 const gated=document.documentElement.dataset.entryMode===`install`;
 const n=navigator,ios=/iPad|iPhone|iPod/i.test(n.userAgent)||(n.platform===`MacIntel`&&n.maxTouchPoints>1);
 const installStatus=document.getElementById(`mobile-install-status`);
-const showStatus=message=>{if(installStatus){installStatus.textContent=message;installStatus.hidden=!message;}};
+const continueButton=document.getElementById(`mobile-install-continue`);
+const showStatus=(message,allowLogin=false)=>{
+ if(installStatus){installStatus.textContent=message;installStatus.hidden=!message;}
+ if(continueButton)continueButton.hidden=!allowLogin;
+};
 const standalone = () => matchMedia(`(display-mode: standalone)`).matches || navigator.standalone;
 const button = gated?document.getElementById(`mobile-install-button`):document.createElement(`button`);
 if(!gated){button.type=`button`;button.className=`install-button`;button.textContent=`Install app`;button.hidden=standalone();}
@@ -38,7 +42,7 @@ button.onclick = async () => {
    catch(error){if(error?.name===`AbortError`)return;}
    finally{button.disabled=false;}
   }
-  showStatus(`Installation is unavailable in this tab.`);
+  showStatus(`Chrome didn’t offer installation in this tab.`,true);
   return;
  }
  text.textContent=installed

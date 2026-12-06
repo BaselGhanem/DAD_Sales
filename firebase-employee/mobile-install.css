@@ -36,5 +36,8 @@ html[data-entry-mode="install"] .install-dialog{
 html[data-entry-mode="install"] .install-dialog::backdrop{background:#06121bd9}
 html[data-entry-mode="install"] .install-dialog p{line-height:1.75;white-space:pre-line}
 
-#mobile-install-status{position:absolute;top:calc(50% + 49px);inset-inline:20px;text-align:center;color:#c7e9e6;font:600 13px Almarai,system-ui,sans-serif}
-#mobile-install-status[hidden]{display:none!important}
+#mobile-install-feedback{position:absolute;top:calc(50% + 48px);inset-inline:20px;display:grid;justify-items:center;gap:7px;text-align:center}
+#mobile-install-status{margin:0;color:#c7e9e6;font:600 13px Almarai,system-ui,sans-serif}
+#mobile-install-continue{min-height:44px;padding:4px 12px;background:#a5e9e710;color:#e5f7f4;border:1px solid #b6f1e844;border-radius:100px;box-shadow:none;font:700 13px Almarai,system-ui,sans-serif}
+#mobile-install-continue:focus-visible{outline:2px solid #d9fbf3;outline-offset:3px}
+#mobile-install-status[hidden],#mobile-install-continue[hidden]{display:none!important}
