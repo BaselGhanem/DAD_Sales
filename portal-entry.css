@@ -19,7 +19,7 @@
   box-shadow: none;
 }
 
-.portal-entry .entry-header .logo { width: 170px; }
+.portal-entry .entry-header .logo { width: 170px; height: auto; padding: 0; border-radius: 0; background: transparent; }
 
 .portal-entry .install-button {
   position: static;
@@ -79,12 +79,15 @@
 .entry-copy h1 {
   margin: 0;
   font-size: clamp(40px, min(6.3vw, 10svh), 85px);
-  line-height: 1;
-  letter-spacing: -.072em;
+  line-height: 1.12;
+  letter-spacing: -.055em;
   font-weight: 800;
 }
 
 .entry-copy h1 span {
+  display: inline-block;
+  padding-inline: .015em .07em;
+  letter-spacing: -.04em;
   color: #91ead6;
   background: linear-gradient(115deg, #cefff0, #7edec9 70%, #55bcae);
   background-clip: text;
