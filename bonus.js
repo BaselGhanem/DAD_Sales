@@ -34,14 +34,14 @@
  }
 
  function cells(total,includeValue){
-  return `${includeValue?`<td data-label="Net sales">${quantity(total.value)}</td>`:``}<td data-label="Net Units">${quantity(total.units)}</td>
+  return `<td data-label="Net Units">${quantity(total.units)}</td>
    <td data-label="Bonus Units">${quantity(total.bonus)}</td>
-   <td class="bonus-rate" data-label="Bonus %">${percent(total)}</td>`;
+   <td class="bonus-rate" data-label="Bonus %">${percent(total)}</td>${includeValue?`<td data-label="Net Sales">${quantity(total.value)}</td>`:``}`;
  }
 
  function table(label,includeValue){
-  return `<table aria-label="${label}"><thead><tr><th scope="col">${label}</th>${includeValue?`<th scope="col">Net sales</th>`:``}
-   <th scope="col">Net Units</th><th scope="col">Bonus Units</th><th scope="col">Bonus %</th>
+  return `<table aria-label="${label}"><thead><tr><th scope="col">${label}</th>
+   <th scope="col">Net Units</th><th scope="col">Bonus Units</th><th scope="col">Bonus %</th>${includeValue?`<th scope="col">Net Sales</th>`:``}
    </tr></thead><tbody></tbody><tfoot></tfoot></table>`;
  }
 

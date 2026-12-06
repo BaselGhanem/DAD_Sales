@@ -48,7 +48,7 @@ window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=
    const th=document.createElement(`th`);
    th.scope=`col`;
    th.textContent=label;
-   header.append(th);
+   if(tableMetrics)header.insertBefore(th,header.lastElementChild);else header.append(th);
   }
  }
  const otherDetails=$(`profileOtherDetails`);
@@ -68,7 +68,8 @@ window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=
    const bonusCells=showBonus
     ?`<td data-label="${bonusColumns[0]}">${bonusView.quantity(bonus)}</td><td data-label="${bonusColumns[1]}">${bonusView.percent({bonus,units:row.units})}</td>`
     :showBonusRate?`<td data-label="Bonus %">${bonusView.percent({bonus,units:row.units})}</td>`:``;
-   return `<tr><td data-label="Date">${date(row.date)}</td><td data-label="Item">${esc(row.item)}</td><td data-label="Net sales">${fmt(row.value)}</td><td data-label="Units">${fmt(row.units)}</td>${bonusCells}</tr>`;
+   const netCell=`<td data-label="${tableMetrics?`Net Sales`:`Net sales`}">${fmt(row.value)}</td>`;
+   return `<tr><td data-label="Date">${date(row.date)}</td><td data-label="Item">${esc(row.item)}</td>${tableMetrics?``:netCell}<td data-label="Units">${fmt(row.units)}</td>${bonusCells}${tableMetrics?netCell:``}</tr>`;
   }).join(``);
   $(pageLabel).textContent=`${currentPage} / ${pages}`;
   $(prev).disabled=currentPage<=1;
@@ -86,9 +87,10 @@ window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=
   if(!otherDetails)return;
   const units=new Map(S.aggregate(model.other,`item`,`units`));
   const rates=tableMetrics?new Map(S.bonusSummary(model.other,`item`).map(total=>[total.name,bonusView.percent(total)])):null;
-  $(`profileOtherItems`).innerHTML=S.aggregate(model.other,`item`).map(([item,value])=>
-   `<tr><td data-label="Item">${esc(item)}</td><td data-label="Net sales">${fmt(value)}</td><td data-label="Units">${fmt(units.get(item)??0)}</td>${rates?`<td data-label="Bonus %">${rates.get(item)}</td>`:``}</tr>`
-  ).join(``);
+  $(`profileOtherItems`).innerHTML=S.aggregate(model.other,`item`).map(([item,value])=>{
+   const netCell=`<td data-label="${tableMetrics?`Net Sales`:`Net sales`}">${fmt(value)}</td>`;
+   return `<tr><td data-label="Item">${esc(item)}</td>${tableMetrics?``:netCell}<td data-label="Units">${fmt(units.get(item)??0)}</td>${rates?`<td data-label="Bonus %">${rates.get(item)}</td>`:``}${tableMetrics?netCell:``}</tr>`;
+  }).join(``);
   $(`profileOtherEmpty`).hidden=model.other.length>0;
   $(`profileOtherTables`).hidden=!model.other.length;
   renderOtherTable();
