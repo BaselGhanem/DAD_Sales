@@ -1,0 +1,22 @@
+/* Keep a usable compact layout when a handset supplies a desktop viewport. */
+@media (min-width:681px) {
+ html[data-dad-handheld] .portal-entry .shell>.entry-frame{grid-template-columns:minmax(0,1fr);min-height:0}
+ html[data-dad-handheld] .portal-entry .entry-intro{padding:clamp(18px,3vw,36px)}
+ html[data-dad-handheld] .portal-entry .entry-motion-plot{height:clamp(82px,13svh,145px)}
+ html[data-dad-handheld] .portal-entry .entry-access{padding:clamp(18px,3vw,36px)}
+ html[data-dad-handheld] .portal-entry .entry-access .role-grid{grid-template-columns:minmax(0,1fr)}
+ html[data-dad-handheld] #dashboard{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+ html[data-dad-handheld] #dashboard .mobile-nav{
+  position:fixed;inset:auto 0 0;z-index:15;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #e1ebee;
+ }
+ html[data-dad-handheld] #dashboard .mobile-nav button{min-height:44px;padding:4px;border:0;border-radius:12px}
+ html[data-dad-handheld] .sales-period-fab{right:11px;bottom:calc(65px + var(--fab-fit))}
+ html[data-dad-handheld] .sales-filter-fab{right:11px;bottom:calc(119px + var(--fab-fit))}
+ html[data-dad-handheld] body:has(#dashboard :is(input,select):focus) :is(.sales-period-fab,.sales-filter-fab){display:none}
+ html[data-dad-handheld] #dashboard .charts{grid-template-columns:minmax(0,1fr)}
+ html[data-dad-handheld] #dashboard .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ html[data-dad-handheld] #dashboard .kpis article{min-width:0}
+ html[data-dad-handheld] #dashboard .sales-table-scroll,
+ html[data-dad-handheld] #dashboard .insights-table-scroll{max-width:100%;overflow-x:auto}
+}

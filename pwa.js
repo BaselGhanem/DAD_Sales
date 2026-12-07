@@ -10,7 +10,10 @@ const showStatus=(message,allowLogin=false)=>{
  if(installStatus){installStatus.textContent=message;installStatus.hidden=!message;}
  if(continueButton)continueButton.hidden=!allowLogin;
 };
-const standalone = () => matchMedia(`(display-mode: standalone)`).matches || navigator.standalone;
+const standalone = () => navigator.standalone === true ||
+ matchMedia(`(display-mode: standalone)`).matches ||
+ matchMedia(`(display-mode: minimal-ui)`).matches ||
+ matchMedia(`(display-mode: fullscreen)`).matches;
 const button = gated?document.getElementById(`mobile-install-button`):document.createElement(`button`);
 if(!gated){button.type=`button`;button.className=`install-button`;button.textContent=`Install app`;button.hidden=standalone();}
 else button.disabled=false;

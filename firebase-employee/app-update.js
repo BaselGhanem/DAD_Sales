@@ -1,11 +1,6 @@
 // This checks a static GitHub Pages asset, never Firebase or the sales dataset.
 const releaseURL=new URL("./app-release.json",import.meta.url);
 const localBuild=Number(document.querySelector('meta[name="dad-app-build"]')?.content||0);
-const docsStamp=value=>{
- const m=/^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d):(\d\d)$/.exec(value);
- return m?new Date(+m[3],+m[1]-1,+m[2],+m[4],+m[5],+m[6]).getTime():0;
-};
-const localStamp=docsStamp(document.lastModified);
 const minCheckInterval=60_000;
 let lastCheck=0,checking=false,available=null,nav=null,control=null,note=null;
 const pageURL=new URL(location.href);
@@ -13,9 +8,9 @@ if(pageURL.searchParams.has("_dad_release")){
  pageURL.searchParams.delete("_dad_release");
  history.replaceState(history.state,"",pageURL.href);
 }
-function fetchStatic(url,method="GET"){
- const options={method,cache:"no-store",credentials:"omit",redirect:"error"};
- if(typeof AbortSignal.timeout==="function")options.signal=AbortSignal.timeout(8000);
+function fetchStatic(url){
+ const options={cache:"no-store",credentials:"omit",redirect:"error"};
+ if(typeof globalThis.AbortSignal?.timeout==="function")options.signal=AbortSignal.timeout(8000);
  return fetch(url,options);
 }
 function mountControl(){
@@ -36,6 +31,20 @@ function mountControl(){
  }else target.append(nav);
  control.onclick=update;
 }
+function clearUpdate(){
+ available=null;
+ if(nav)nav.hidden=true;
+ if(note)note.hidden=true;
+}
+async function readyPage(build){
+ const next=new URL(pageURL);
+ next.searchParams.set("_dad_release",build+"-"+Date.now());
+ const response=await fetchStatic(next);
+ if(!response.ok)return null;
+ const html=new DOMParser().parseFromString(await response.text(),"text/html");
+ const nextBuild=Number(html.querySelector('meta[name="dad-app-build"]')?.content||0);
+ return Number.isSafeInteger(nextBuild)&&nextBuild>=build?next:null;
+}
 async function check(){
  if(document.hidden||document.documentElement.dataset.entryMode==="install"||checking||Date.now()-lastCheck<minCheckInterval)return;
  if(navigator.onLine===false)return;
@@ -45,35 +54,27 @@ async function check(){
   if(!r.ok)return;
   const info=await r.json();
   if(info.schema!==1||info.application!=="dad-sales"||!Number.isSafeInteger(info.build)||info.build<1)return;
-  const serverStamp=Date.parse(r.headers.get("Last-Modified")||"");
-  const byBuild=info.build>localBuild;
-  const byTime=localStamp>0&&Number.isFinite(serverStamp)&&serverStamp>localStamp;
-  if(byBuild||byTime){
-   available={build:info.build,stamp:byTime?serverStamp:0};
-   mountControl();
-   if(note&&note.hidden){note.hidden=false;note.textContent="Update available";}
-  }
- }catch{/* An offline or failed version check never interrupts the application. */}
+  if(info.build<=localBuild||!Number.isSafeInteger(localBuild)||localBuild<1){clearUpdate();return;}
+  const next=await readyPage(info.build);
+  if(!next){clearUpdate();return;}
+  available=info.build;
+  mountControl();
+  if(nav)nav.hidden=false;
+  if(note)note.hidden=true;
+ }catch{/* A failed static check must never interrupt the application. */}
  finally{checking=false;}
 }
 async function update(){
  if(!available||!control||control.disabled)return;
- control.disabled=true;nav.dataset.state="checking";note.hidden=false;note.textContent="Checking update…";
+ control.disabled=true;
+ nav.dataset.state="checking";note.hidden=false;note.textContent="Checking update…";
  try{
-  const next=new URL(pageURL);
-  next.searchParams.set("_dad_release",String(available.stamp||available.build)+"-"+Date.now());
-  const r=await fetchStatic(next,available.stamp?"HEAD":"GET");
-  if(!r.ok)throw Error();
-  if(available.stamp){
-   const stamp=Date.parse(r.headers.get("Last-Modified")||"");
-   if(!Number.isFinite(stamp)||stamp<available.stamp)throw Error();
-  }
-  if(!available.stamp){
-   const html=new DOMParser().parseFromString(await r.text(),"text/html");
-   if(Number(html.querySelector('meta[name="dad-app-build"]')?.content||0)<available.build)throw Error();
-  }
-  location.replace(next.href);
- }catch{nav.dataset.state="error";note.textContent="Update not ready. Try again in a moment.";control.disabled=false;}
+  const next=await readyPage(available);
+  if(next){location.replace(next.href);return;}
+ }catch{/* It can become unavailable if the network drops after the initial check. */}
+ clearUpdate();
+ control.disabled=false;
+ delete nav.dataset.state;
 }
 window.addEventListener("pageshow",check);
 document.addEventListener("visibilitychange",check);
