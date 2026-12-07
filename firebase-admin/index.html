@@ -8,21 +8,48 @@
 *{box-sizing:border-box}body{margin:0;background:#f3f7f8;color:#183343;font:14px "Segoe UI",Arial,sans-serif}main{max-width:1000px;margin:32px auto;padding:0 18px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}h1{font-size:25px;margin:0}h2{font-size:19px;margin:0 0 16px}.muted,small{color:#647984}.tag{background:#dceeee;color:#087878;padding:7px 12px;border-radius:20px;font-size:12px;font-weight:600}.panel{background:white;border:1px solid #dbe5e9;border-radius:16px;padding:24px;margin:14px 0;box-shadow:0 6px 24px #18334308}label{display:block;margin:14px 0 6px;font-weight:600}input{width:100%;border:1px solid #c9d8dc;border-radius:8px;padding:12px;font:inherit}button{background:#099999;color:white;border:0;border-radius:8px;padding:12px 18px;font:inherit;font-weight:600;cursor:pointer}button.secondary{background:#e5edef;color:#183343}button:disabled{opacity:.45;cursor:not-allowed}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}.metric{background:#f4f8f8;border-radius:12px;padding:14px}.metric strong{display:block;font-size:23px;color:#087f7f;margin-top:6px;overflow-wrap:anywhere}.status{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f5;padding:14px;border-radius:9px;line-height:1.5}.error{background:#fff0ef;color:#9c312c}.tablewrap{max-height:280px;overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:10px;border-bottom:1px solid #e6edef}th{position:sticky;top:0;background:#f1f6f6}.warning{background:#fff6e5;color:#73551c;padding:12px;border-radius:9px;line-height:1.5}[hidden]{display:none!important}@media(max-width:650px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}header{align-items:flex-start;flex-direction:column}.panel{padding:16px}}
 .password-field{position:relative}.password-field #password{padding-right:56px!important;width:100%;direction:ltr}.password-field .password-toggle{position:absolute;right:7px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:40px;min-width:0;height:40px;min-height:0;padding:0;border:0;background:transparent!important;color:#58727b;box-shadow:none!important;border-radius:8px}.password-field .password-toggle:hover{color:#099999;background:#09999912!important}.password-toggle:focus-visible{outline:2px solid #099999;outline-offset:1px}.password-toggle svg{width:21px;height:21px}.password-toggle [hidden]{display:none!important}#google-error{color:#a12735;background:#fff0f2;border:1px solid #efc3ca;border-radius:10px;padding:12px}#admin-password-recovery{margin-top:18px}#admin-password-recovery summary{cursor:pointer;color:#41656c;font-weight:600}#admin-password-recovery form{margin-top:12px}.admin-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}#employee-portal-return{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}#employee-portal-return:focus-visible{outline:2px solid #7ee8e3;outline-offset:3px}@media(max-width:560px){.admin-header-actions .tag{display:none}#employee-portal-return span{display:none}}</style>
 <script src="../vendor/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="./admin-premium.css?v=20261202"><script defer src="./admin-loader.js?v=1"></script><link rel="stylesheet" href="./center.css?v=1"><link rel="icon" type="image/svg+xml" href="./admin-icon.svg"><script defer src="./admin-password.js?v=1"></script></head><body><main>
-<header><div><h1>DAD Sales <span style="color:#099999">/</span> Administration</h1><div class="muted">Administration workspace · Data intelligence</div></div><div class="admin-header-actions"><a id="employee-portal-return" class="admin-back" href="../firebase-employee/" aria-label="Back to employee portal" title="Back to employee portal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>Employee Portal</span></a><span class="tag">STAGING / SPARK</span></div></header>
-<section id="login" class="panel"><h2>Administration access</h2><p class="muted">Restricted access · Authorized administrator only</p>
+<link rel="stylesheet" href="./admin-premium.css?v=20261202"><script defer src="./admin-loader.js?v=1"></script><link rel="stylesheet" href="./center.css?v=1"><link rel="icon" type="image/svg+xml" href="./admin-icon.svg"><script defer src="./admin-password.js?v=1"></script><link rel="stylesheet" href="./control-center-v2.css?v=20261207-premium"></head><body data-admin-view="login"><main>
+<header><div><div class="center-brand"><span class="center-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 17h14M7 14V8m5 6V5m5 9v-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><div><h1>DAD Sales <span>Admin Center</span></h1><div class="muted">Data operations</div></div></div></div><div class="admin-header-actions"><a id="employee-portal-return" class="admin-back" href="../firebase-employee/" aria-label="Back to employee portal" title="Back to employee portal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>Employee Portal</span></a><span class="tag">STAGING / SPARK</span></div></header>
+<section id="login" class="panel"><div class="home-eyebrow">DAD SALES · SECURE WORKSPACE</div><h2>Administration access</h2><p class="muted">Sign in to manage sales releases and employee access.</p>
 <div class="actions"><button id="google-login" type="button" disabled>Authorize Google</button></div>
 <p id="google-error" role="alert" hidden></p>
 <details id="admin-password-recovery"><summary>Use administrator password</summary><form id="loginForm"><input type="text" name="username" id="admin-username" autocomplete="username" hidden readonly><label for="password">Administrator password</label><div class="password-field"><input id="password" type="password" dir="ltr" spellcheck="false" autocapitalize="none" required autocomplete="current-password" placeholder="Enter administrator password"><button type="button" id="password-toggle" class="password-toggle" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path id="eye-slash" d="M3 3l18 18" hidden/></svg></button></div><div class="actions"><button id="signIn" disabled>Access administration</button></div><p id="login-error" role="alert" hidden style="color:#a12735;background:#fff0f2;border:1px solid #efc3ca;border-radius:10px;padding:12px;overflow-wrap:anywhere"></p></form></details></section>
-<section id="admin-home" class="admin-home" hidden><div class="home-intro"><div><div class="home-eyebrow">Administration workspace</div><h2>Control Center</h2><p>Manage data, distribution and operational tools from one secure workspace.</p></div><div class="home-actions"><a class="admin-back" href="../firebase-preview/">Dashboard Preview ↗</a><button type="button" class="secondary" id="google-link" hidden>Link Google account</button><button id="home-logout" type="button" class="secondary">Sign out</button></div></div><div class="home-grid"><button type="button" id="open-daily" class="module-card"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5M19 3v4m-2-2h4"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>Daily Sales Update</strong><p>Upload Up.xlsx once, validate changes and publish all permission-scoped updates together.</p><span class="module-meta">Incremental release</span></button><button type="button" id="open-upload" class="module-card"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>Data Management</strong><p>Analyze and publish daily sales files and historical data.</p><span class="module-meta">Open module</span></button><a class="module-card" href="distribution.html"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><path d="M12 8v5m-7 0h14M5 13v3m14-3v3M12 13v3"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="9" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>User Distribution</strong><p>Prepare and publish permission-scoped datasets.</p><span class="module-meta">Open module</span></a><a class="module-card" href="sync-lab.html"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7a8 8 0 0 0-14-2L3 8m0-5v5h5m-4 9a8 8 0 0 0 14 2l3-3m0 5v-5h-5"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>Sync Lab</strong><p>Benchmark incremental sync and local cache performance.</p><span class="module-meta">Open module</span></a><a class="module-card" href="https://dad-sales-50d3a.web.app/management.html" target="_self" rel="noreferrer"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3"/><path d="M4 20v-3a6 6 0 0 1 12 0v3M17 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 2 4v2"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>User Management</strong><p>Manage employee accounts, passwords and access directly in the isolated administration workspace.</p><span class="module-meta">Open module</span></a><a class="module-card" href="security.html"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM8 12l3 3 5-6"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>Security Center</strong><p>Inspect access readiness and audit distribution scopes.</p><span class="module-meta">Open module</span></a><a class="module-card" href="system-status.html"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M6 15l4-4 3 2 5-6m-3 0h3v3"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>System Status</strong><p>Review annual releases, account readiness and quota references.</p><span class="module-meta">Open module</span></a></div><div class="home-footer"><span><i class="home-dot"></i> Firebase Authentication · Administrator session</span><span>STAGING / SPARK · DAD Sales</span></div></section><section id="admin" class="panel" hidden><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="upload-title" style="margin:0">Upload sales workbook</h2><div class="module-nav"><button id="back-home" class="secondary" type="button">← Admin Center</button><button id="logout" class="secondary">Sign out</button></div></div><p id="upload-warning" class="warning">This stage writes only to administrator-protected master data. Employee access remains disabled. Use a company-approved workbook; the original file is not uploaded to GitHub.</p><label for="file">Excel workbook (Data sheet, one calendar year)</label><input id="file" type="file" accept=".xlsx"><details id="territory-options" hidden>
-<summary>Optional · Set a supervisor’s sales scope</summary>
-<p class="muted">The supervisor keeps the same dashboard, with sales restricted to the selected representatives or teams. Leave the fields empty for ordinary updates.</p>
-<label for="territory-supervisor">Supervisor name or account ID</label><input id="territory-supervisor" autocomplete="off" maxlength="160">
-<label for="territory-mode">Scope type</label><select id="territory-mode"><option value="reps">Selected representatives (all their sales)</option><option value="teams">Multiple teams</option></select>
-<label id="territory-list-label" for="territory-reps">Representative names or account IDs, one per line</label><textarea id="territory-reps" rows="4" autocomplete="off" style="width:100%;padding:10px;border:1px solid #c7d9db;border-radius:10px;font:inherit"></textarea>
-<div class="actions"><label for="territory-year">Published sales year <input id="territory-year" type="number" min="2000" max="2099" step="1" inputmode="numeric"></label><button id="territory-analyze" class="secondary" type="button" disabled>Analyze published sales</button></div>
-<p class="muted">Use the published year when the sales file has not changed. Review the assignment before publishing.</p>
-</details><div class="actions"><button id="preview" disabled>Analyze file</button><button id="publish" disabled>Publish to staging</button></div><div id="results" hidden><div class="metrics" id="metrics"></div><section id="daily-summary" hidden><h3>Distribution impact</h3><div class="metrics" id="daily-metrics"></div><p id="territory-preview" hidden></p><p id="daily-note" class="muted"></p></section><p id="summary" class="muted"></p><div class="tablewrap"><table><thead><tr><th>Date</th><th>Change</th><th>Rows</th><th>Compressed bytes</th></tr></thead><tbody id="days"></tbody></table></div></div></section>
+<section id="admin-home" class="admin-home" hidden><div class="home-intro"><div><div class="home-eyebrow">OPERATIONS WORKSPACE</div><h2>Control Center</h2><p>Review sales updates, manage distribution and check system readiness.</p><div class="hero-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></div></div><div class="home-actions"><a class="admin-back" href="../firebase-preview/">Dashboard Preview ↗</a><button type="button" class="secondary" id="google-link" hidden>Link Google account</button><button id="home-logout" type="button" class="secondary">Sign out</button></div></div><div class="home-section-heading"><span>WORKSPACE MODULES</span><small>Choose a module to get started</small></div><div class="home-grid"><button type="button" id="open-daily" class="module-card"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5M19 3v4m-2-2h4"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>Daily Sales Update</strong><p>Upload Up.xlsx once, validate changes and publish all permission-scoped updates together.</p><span class="module-meta">Incremental release</span></button><button type="button" id="open-upload" class="module-card"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>Data Management</strong><p>Analyze and publish daily sales files and historical data.</p><span class="module-meta">Open module</span></button><a class="module-card" href="distribution.html"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><path d="M12 8v5m-7 0h14M5 13v3m14-3v3M12 13v3"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="9" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>User Distribution</strong><p>Prepare and publish permission-scoped datasets.</p><span class="module-meta">Open module</span></a><a class="module-card" href="sync-lab.html"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7a8 8 0 0 0-14-2L3 8m0-5v5h5m-4 9a8 8 0 0 0 14 2l3-3m0 5v-5h-5"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>Sync Lab</strong><p>Benchmark incremental sync and local cache performance.</p><span class="module-meta">Open module</span></a><a class="module-card" href="https://dad-sales-50d3a.web.app/management.html" target="_self" rel="noreferrer"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3"/><path d="M4 20v-3a6 6 0 0 1 12 0v3M17 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 2 4v2"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>User Management</strong><p>Manage employee accounts, passwords and access directly in the isolated administration workspace.</p><span class="module-meta">Open module</span></a><a class="module-card" href="security.html"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM8 12l3 3 5-6"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>Security Center</strong><p>Inspect access readiness and audit distribution scopes.</p><span class="module-meta">Open module</span></a><a class="module-card" href="system-status.html"><span class="module-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M6 15l4-4 3 2 5-6m-3 0h3v3"/></svg></span><span class="module-arrow" aria-hidden="true">↗</span><strong>System Status</strong><p>Review annual releases, account readiness and quota references.</p><span class="module-meta">Open module</span></a></div><div class="home-footer"><span><i class="home-dot"></i> Firebase Authentication · Administrator session</span><span>STAGING / SPARK · DAD Sales</span></div></section><section id="admin" class="panel" hidden>
+<div class="upload-heading">
+  <div><div class="home-eyebrow">SALES RELEASE WORKSPACE</div><h2 id="upload-title">Upload sales workbook</h2><p id="upload-caption" class="muted">Choose a source, analyze, then review before publishing.</p></div>
+  <div class="module-nav"><button id="back-home" class="secondary" type="button">← Admin Center</button><button id="logout" class="secondary" type="button">Sign out</button></div>
+</div>
+<p id="upload-warning" class="warning"></p>
+<div class="workspace-flow">
+  <section class="workspace-step" aria-labelledby="workbook-step">
+    <div class="workspace-step-heading"><span class="step-number">01</span><div><h3 id="workbook-step">Choose a workbook</h3><p>Use the Data sheet for one calendar year.</p></div></div>
+    <div class="file-drop">
+      <div class="file-drop-copy"><strong>Excel sales workbook</strong><span id="workbook-file-name">No workbook selected</span></div>
+      <input id="file" type="file" accept=".xlsx" aria-label="Choose sales workbook">
+      <button id="workbook-clear" type="button" class="secondary" hidden>Clear file</button>
+    </div>
+  </section>
+  <details id="territory-options" class="workspace-step scope-picker" hidden>
+    <summary class="workspace-step-heading">
+      <span class="step-number">02</span><div><h3>Supervisor sales scope</h3><p>Leave unselected for an ordinary daily update.</p></div>
+      <span class="scope-count" id="scope-count">Optional · No scope change</span>
+    </summary>
+    <div class="scope-grid">
+      <div><label for="territory-supervisor">Supervisor</label><select id="territory-supervisor"><option value="">Choose a supervisor</option></select></div>
+      <div><label for="territory-mode">Scope type</label><select id="territory-mode"><option value="reps">Selected representatives</option><option value="teams">Multiple teams</option></select></div>
+    </div>
+    <fieldset class="scope-fieldset"><legend id="territory-list-label">Choose representatives</legend><div class="scope-options" id="territory-reps"></div></fieldset>
+    <div class="scope-help"><p class="muted" id="scope-directory-status" role="status" aria-live="polite">Open to load choices.</p><button id="scope-retry" type="button" class="secondary" hidden>Retry choices</button><button id="scope-clear" type="button" class="secondary" disabled>Clear scope</button></div>
+    <div class="scope-published"><div><strong>Use published sales instead</strong><p class="muted">Use this when the source workbook has not changed.</p></div>
+      <div class="scope-year"><label for="territory-year">Published sales year</label><select id="territory-year"><option value="">Choose a year</option></select></div>
+      <button id="territory-analyze" class="secondary" type="button" disabled>Analyze published sales</button></div>
+  </details>
+  <section class="workspace-step workspace-actions" aria-labelledby="analyze-step">
+    <div class="workspace-step-heading"><span class="step-number">03</span><div><h3 id="analyze-step">Analyze and publish</h3><p>Review the changes and distribution impact before you publish.</p></div></div>
+    <div class="actions"><button id="preview" type="button" disabled>Analyze file</button><button id="publish" type="button" disabled>Publish to staging</button></div>
+  </section>
+</div>
+<div id="results" hidden><div class="metrics" id="metrics"></div><section id="daily-summary" hidden><h3>Distribution impact</h3><div class="metrics" id="daily-metrics"></div><p id="territory-preview" hidden></p><p id="daily-note" class="muted"></p></section><p id="summary" class="muted"></p><div class="tablewrap"><table><thead><tr><th>Date</th><th>Change</th><th>Rows</th><th>Compressed bytes</th></tr></thead><tbody id="days"></tbody></table></div></div></section>
 <div id="status" class="status" role="status" aria-live="polite">Connecting to Firebase…</div>
 </main>
 <script type="module">
@@ -32,7 +59,8 @@ import {analyzeDaily,analyzePublishedSupervisor,publishDaily} from "./daily-upda
 import {adminGoogle,googleAdminError} from "./admin-google.js?v=20261206";
 import {safeReturn, adminLogout, protectBackNavigation} from "./admin-session.js?v=6";
 import {premiumConfirm} from "../premium-dialog.js?v=1";
-import {getFirestore,doc,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {mountScopePicker,buildScopeOptions,publishedYears} from "./scope-picker.mjs?v=20261207-premium";
+import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,writeBatch,runTransaction,Bytes,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32";
 const app=initializeApp(config,"dad-sales-admin"),auth=getAuth(app),db=getFirestore(app);
@@ -43,7 +71,7 @@ const enc=new TextEncoder();
 const columns=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
 const required=["MR","Cust No","Cust Name","Area Name","Transaction Date","Team","Item Name","Product Group","Value","Units"];
 const CHUNK=300000;
-let plan=null,busy=false,publishing=false,uploadMode="master";
+let plan=null,busy=false,publishing=false,uploadMode="master",preparedWorkbook=null;
 window.addEventListener("beforeunload",e=>{if(publishing){e.preventDefault();e.returnValue=""}});
 const authorized=()=>auth.currentUser?.uid===ADMIN;
 const google=adminGoogle({auth,adminUid:ADMIN,signInWithPopup,linkWithPopup,signOut,makeProvider(){
@@ -63,32 +91,74 @@ function parse(buffer){
  const wb=XLSX.read(buffer,{type:"array",dense:true});if(!wb.Sheets.Data)throw Error(`Missing Data sheet.`);
  const source=XLSX.utils.sheet_to_json(wb.Sheets.Data,{defval:""});if(!source.length)throw Error(`Data sheet is empty.`);
  for(const col of required)if(!(col in source[0]))throw Error(`Missing column: ${col}`);
- const map=new Map(),years=new Set();let totalValue=0,totalUnits=0;
+ const map=new Map(),years=new Set(),teams=new Set();let totalValue=0,totalUnits=0;
  for(const [index,r] of source.entries()){
   try{
    const d=dateOf(r["Transaction Date"]),value=Number(r.Value),units=Number(r.Units),bonus=Number(r.Bonus);
    if(String(r.Value).trim()===""||String(r.Units).trim()===""||!Number.isFinite(value)||!Number.isFinite(units))throw Error(`Invalid Value or Units.`);
    const customer=String(r["Cust No"]).trim();if(!customer)throw Error(`Missing customer code.`);
    const row=[String(r.MR).trim(),customer,String(r["Cust Name"]).trim(),String(r["Area Name"]).trim().replace(/^(?:الأردن|الاردن)\s*[-–—]\s*/,""),String(r.Team).trim(),String(r["Product Group"]).trim(),String(r["Item Name"]).trim(),d,d.slice(0,7),value,units,Number.isFinite(bonus)?bonus:null];
-   years.add(d.slice(0,4));if(!map.has(d))map.set(d,[]);map.get(d).push(JSON.stringify(row));totalValue+=value;totalUnits+=units;
+   years.add(d.slice(0,4));if(row[4])teams.add(row[4]);if(!map.has(d))map.set(d,[]);map.get(d).push(JSON.stringify(row));totalValue+=value;totalUnits+=units;
   }catch(e){throw Error(`Data record ${index+1}: ${e.message}`)}
  }
  if(years.size!==1)throw Error(`The workbook must contain exactly one sales year.`);
- return {map,year:[...years][0],rows:source.length,totalValue,totalUnits};
+ return {map,year:[...years][0],rows:source.length,totalValue,totalUnits,teams:[...teams]};
 }
 function manifestRef(year){return doc(db,"masterData",`staging-${year}`)}
 function chunkRef(year,date,hash,i){return doc(db,"masterData",`staging-${year}`,"chunks",`${date}_${hash}_${i}`)}
+function prepareWorkbook(file){
+ if(preparedWorkbook?.file===file&&file)return preparedWorkbook.promise;
+ if(!file)throw Error("Select a workbook.");
+ if(!window.XLSX)throw Error("Workbook reader unavailable. Reload in current Edge or Chrome.");
+ if(file.size>25*1024*1024)throw Error("Workbook exceeds the staging tool’s 25 MiB limit.");
+ const promise=file.arrayBuffer().then(parse);
+ preparedWorkbook={file,promise};
+ promise.catch(()=>{if(preparedWorkbook?.promise===promise)preparedWorkbook=null;});
+ return promise;
+}
+const scopePicker=mountScopePicker({root:document,
+ async readDirectory(){
+  assertAdmin();
+  const snapshot=await getDocsFromServer(collection(db,"users"));
+  assertAdmin();
+  if(snapshot.size>200)throw Error("Unexpected employee count.");
+  return buildScopeOptions(snapshot.docs.map(x=>x.data()));
+ },
+ async readYears(){
+  assertAdmin();
+  const snapshot=await getDocsFromServer(collection(db,"masterData"));
+  const masters=snapshot.docs.filter(x=>/^staging-20\d{2}$/.test(x.id)).map(x=>({id:x.id,data:x.data()}));
+  assertAdmin();
+  const releases=await Promise.all(masters.map(async x=>{
+   const year=x.id.slice(8);
+   return [year,(await getDocFromServer(doc(db,"system","distribution-"+year))).data()];
+  }));
+  assertAdmin();
+  return publishedYears(masters,new Map(releases));
+ },
+ readWorkbookTeams:async file=>(await prepareWorkbook(file)).teams,
+ onChange:()=>{if(!busy)clearPlan();}
+});
 function territoryInput(){
- const supervisorId=$("territory-supervisor").value.trim(),entries=$("territory-reps").value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
- if(Boolean(supervisorId)!==Boolean(entries.length))throw Error("Enter both the supervisor and the selected names.");
- return supervisorId?{supervisorId,mode:$("territory-mode").value,repIds:entries,teamNames:entries,areas:[]}:null;
+ const {sup,entries,mode,any,ready}=scopePicker.state();
+ if(any&&!ready)throw Error(mode==="teams"?"Choose a supervisor and at least two teams.":"Choose a supervisor and at least one representative.");
+ return any?{supervisorId:sup,mode,repIds:entries,teamNames:entries,areas:[]}:null;
 }
 function controls(){const a=authorized();
  $("google-login").disabled=busy;
  $("google-link").hidden=!a||google.linked(auth.currentUser);
  $("google-link").disabled=busy;
- $("territory-year").disabled=busy;
- $("territory-analyze").disabled=busy||!a||!$("territory-supervisor").value.trim()||!$("territory-reps").value.trim()||!/^20\d{2}$/.test($("territory-year").value);$("territory-supervisor").disabled=busy;$("territory-reps").disabled=busy;$("territory-mode").disabled=busy;$("signIn").disabled=busy;$("file").disabled=busy;$("preview").disabled=busy||!a||!$("file").files.length;$("publish").textContent=plan?.fromPublished?"Publish supervisor assignment":uploadMode==="daily"?"Publish daily update":"Publish to staging";$("publish").disabled=busy||!a||!plan||(uploadMode==="daily"?!plan.daily?.writes:!plan.changes.length);$("logout").disabled=busy}
+ const scope=scopePicker.state();
+ scopePicker.setBusy(busy);
+ $("territory-analyze").disabled=busy||!a||!scope.ready||!scope.year;
+ $("signIn").disabled=busy;
+ $("file").disabled=busy;
+ $("workbook-clear").disabled=busy;
+ $("preview").disabled=busy||!a||!$("file").files.length||(uploadMode==="daily"&&scope.any&&!scope.ready);
+ $("publish").textContent=plan?.fromPublished?"Publish supervisor assignment":uploadMode==="daily"?"Publish daily update":"Publish to staging";
+ $("publish").disabled=busy||!a||!plan||(uploadMode==="daily"?!plan.daily?.writes:!plan.changes.length);
+ $("logout").disabled=busy;
+}
 function clearPlan(){plan=null;$("results").hidden=true;$("daily-summary").hidden=true;$("daily-metrics").replaceChildren();$("days").replaceChildren();$("metrics").replaceChildren();controls()}
 function render(p){
  $("results").hidden=false;$("metrics").replaceChildren();
@@ -104,7 +174,8 @@ await setPersistence(auth,browserSessionPersistence);
 onAuthStateChanged(auth,async user=>{
  if(user&&user.uid!==ADMIN){await signOut(auth);status(`Access denied. Use the designated administrator account.`,true);return}
  if(user?.uid===ADMIN){const next=safeReturn();if(next){location.replace(new URL(next,location.href).href);return}}
- $("login").hidden=!!user;$("admin").hidden=true;$("admin-home").hidden=!user;if(!user){clearPlan();$("file").value="";$("password").value=""}
+ document.body.dataset.adminView=user?"home":"login";
+ $("login").hidden=!!user;$("admin").hidden=true;$("admin-home").hidden=!user;if(!user){scopePicker.reset({forget:true});clearPlan();$("file").value="";preparedWorkbook=null;updateFileName();$("password").value=""}
  status(user?`Administrator authenticated. Select a module.`:`Sign in with the administrator account created in Firebase.`);controls();
 });
 $("google-login").addEventListener("click",async()=>{
@@ -125,16 +196,15 @@ $("loginForm").addEventListener("submit",async e=>{e.preventDefault();if(busy)re
 const showUpload=mode=>{
  if(!authorized()||busy)return;
  clearPlan();$("file").value="";uploadMode=mode;
- $("admin-home").hidden=true;$("admin").hidden=false;
+ $("admin-home").hidden=true;$("admin").hidden=false;document.body.dataset.adminView="workspace";
  const daily=mode==="daily";
  $("territory-options").hidden=!daily;$("territory-options").open=false;
- $("territory-year").value=String(new Date().getFullYear());
- $("territory-mode").value="reps";text("territory-list-label","Representative names or account IDs, one per line");
- $("territory-supervisor").value=$("territory-reps").value="";
+ scopePicker.reset();preparedWorkbook=null;updateFileName();
  text("upload-title",daily?"Daily Sales Update":"Upload sales workbook");
  text("upload-warning",daily?"Use the complete cumulative workbook for a single calendar year. Missing dates are treated as removals. This release writes only changed chunks and publishes master and employee manifests together. Account access is never enabled or changed.":"Master-only staging for migration and maintenance. Employee datasets are not updated here. Use Daily Sales Update for routine releases.");
  text("preview",daily?"Analyze daily update":"Analyze file");
  text("publish",daily?"Publish daily update":"Publish to staging");
+ text("upload-caption",daily?"Update a year or apply a supervisor scope from published sales.":"Analyze and publish an isolated master-data release.");
  status("Select a workbook to analyze.");controls();
 };
 $("open-upload").addEventListener("click",()=>showUpload("master"));
@@ -149,12 +219,21 @@ function showDaily(d){
  }
  text("daily-note",`Removed master dates: ${d.masterPlan.changes.filter(c=>c.kind==="Removed").length} · Removed employee-day memberships: ${fmt(d.removedDays)} · Active accounts without approval for this year: ${d.activeUnapproved}. Existing access approvals remain unchanged. Estimates exclude other traffic and retries. Check Firebase quota before publishing.`);
 }
-$("back-home").addEventListener("click",()=>{if(busy)return;clearPlan();$("admin").hidden=true;$("admin-home").hidden=false;status(`Select a module.`)});
+$("back-home").addEventListener("click",()=>{if(busy)return;clearPlan();$("admin").hidden=true;$("admin-home").hidden=false;document.body.dataset.adminView="home";status(`Select a module.`)});
 $("logout").addEventListener("click",async()=>{if(busy)return;clearPlan();try{await adminLogout(auth)}catch(e){status(e.message,true)}});
 $("home-logout").addEventListener("click",async()=>{if(busy)return;clearPlan();try{await adminLogout(auth)}catch(e){status(e.message,true)}});
-$("file").addEventListener("change",()=>{clearPlan();status(`File selected. Click Analyze file.`)});
-$("territory-mode").addEventListener("change",()=>{$("territory-reps").value="";text("territory-list-label",$("territory-mode").value==="teams"?"Team names from the workbook, one per line":"Representative names or account IDs, one per line");clearPlan();status("Scope type changed. Analyze again before publishing.");});
-for(const id of ["territory-supervisor","territory-reps","territory-year"])$(id).addEventListener("input",()=>{clearPlan();status("Assignment changed. Analyze the file again before publishing.");});
+function updateFileName(){
+ const file=$("file").files[0];
+ text("workbook-file-name",file?file.name:"No workbook selected");
+ $("workbook-clear").hidden=!file;
+}
+function onWorkbookChanged(){
+ preparedWorkbook=null;updateFileName();clearPlan();
+ scopePicker.workbookChanged($("file").files[0]??null);
+ status($("file").files.length?"Workbook selected. Analyze when ready.":"Workbook cleared.");
+}
+$("file").addEventListener("change",onWorkbookChanged);
+$("workbook-clear").addEventListener("click",()=>{$("file").value="";onWorkbookChanged();});
 $("territory-analyze").addEventListener("click",async()=>{
  if(busy||uploadMode!=="daily")return;
  clearPlan();busy=true;controls();
@@ -173,7 +252,7 @@ $("preview").addEventListener("click",async()=>{
   const file=$("file").files[0];if(!file)throw Error(`Select a workbook.`);
   if(file.size>25*1024*1024)throw Error(`Workbook exceeds the staging tool's 25 MiB limit.`);
   status(`Reading and validating workbook…`);await new Promise(r=>setTimeout(r,20));
-  const parsed=parse(await file.arrayBuffer()),oldSnap=await getDocFromServer(manifestRef(parsed.year)),old=oldSnap.exists()?oldSnap.data():null;
+  const parsed=await prepareWorkbook(file),oldSnap=await getDocFromServer(manifestRef(parsed.year)),old=oldSnap.exists()?oldSnap.data():null;
   if(old&&old.schema!==1)throw Error(`Unsupported existing manifest schema.`);
   const previous=old?.days||{},days={},changes=[];let unchanged=0,bytes=0,writes=0,done=0;
   for(const [date,rows] of [...parsed.map.entries()].sort(([a],[b])=>a.localeCompare(b))){
