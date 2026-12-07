@@ -69,7 +69,7 @@
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,linkWithPopup} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {analyzeWorkbookRelease,analyzeLatestTerritories,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261207-territory-matching-v2";
+import {analyzeWorkbookRelease,analyzeLatestTerritories,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261207-latest-up-only";
 import {adminGoogle,googleAdminError} from "./admin-google.js?v=20261206";
 import {safeReturn, adminLogout, protectBackNavigation} from "./admin-session.js?v=6";
 import {premiumConfirm} from "../premium-dialog.js?v=1";
@@ -244,13 +244,20 @@ function showHistory(review){
   const details=document.createElement("details"),summary=document.createElement("summary");
   summary.textContent=`Review reassignment by territory (${fmt(changes.length)})`;details.append(summary,wrap);wrap.append(table);area.append(details);
  }
+ const unassigned=review.changes.flatMap(y=>y.unassigned.map(t=>({...t,year:y.year})));
+ if(unassigned.length){
+  const details=document.createElement("details"),summary=document.createElement("summary"),list=document.createElement("ul");
+  summary.textContent=`Unassigned historical transactions: ${fmt(unassigned.reduce((n,t)=>n+t.rows,0))} across ${fmt(unassigned.length)} year / area / team matches`;
+  for(const t of unassigned){const li=document.createElement("li");li.textContent=`${t.year} · ${t.area||"No area"} · ${t.team||"No team"}: ${fmt(t.rows)} transactions`;list.append(li)}
+  details.append(summary,list);area.append(details);
+ }
  if(review.unresolved.length){
   const details=document.createElement("details"),summary=document.createElement("summary"),list=document.createElement("ul");
   summary.textContent=`Needs review: ${fmt(review.unresolved.length)} territories without a clear owner`;
   for(const t of review.unresolved){const li=document.createElement("li");li.textContent=`${t.area} · ${t.team}: ${t.reason}. ${t.retained?"Kept the last confirmed assignment.":"No automatic transfer."}`;list.append(li)}
   details.append(summary,list);area.append(details);
  }
- const note=document.createElement("p");note.className="muted";note.textContent="Only attribution changes. Historical source files, dates, amounts and employee-year approvals stay unchanged.";area.append(note);
+ const note=document.createElement("p");note.className="muted";note.textContent="Historical rep names never decide ownership. Unassigned rows stay in applicable team/company totals, but are not credited to a representative. Source files, dates, amounts and approvals stay unchanged.";area.append(note);
 }
 function showDaily(d){
  showHistory(d.territoryReview);

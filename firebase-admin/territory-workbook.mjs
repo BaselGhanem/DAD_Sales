@@ -43,18 +43,34 @@ export function ownersFromWorkbook(rows,profiles,baseline=[]){
  const carried=[...assignments.keys()].filter(k=>!seen.has(k)).length;
  return {entries:[...assignments].sort(([a],[b])=>compare(a,b)),unresolved:unresolved.sort((a,b)=>compare(a.team,b.team)||compare(a.area,b.area)),carried};
 }
-export function reassignSales(daily,entries){
- const assignments=new Map(entries), transfers=new Map();
+export function projectWorkbookOwners(daily,entries,{archive=false}={}){
+ const assignments=new Map(entries), transfers=new Map(), unassigned=new Map();
  for(const day of daily)day.rows=day.rows.map(r=>{
-  const next=assignments.get(territory(r[3],r[4]));
-  if(!next||next===r[0])return r;
-  const key=JSON.stringify([r[3],r[4],r[0],next]);
-  let record=transfers.get(key);
-  if(!record)transfers.set(key,record={area:r[3],team:r[4],from:r[0],to:next,rows:0,netSales:0});
-  record.rows++;record.netSales+=r[9];
+  const territoryKey=territory(r[3],r[4]);
+  const owner=assignments.get(territoryKey);
+  if(!owner&&!archive)return r;
+  if(!owner){
+   if(!unassigned.has(territoryKey))unassigned.set(territoryKey,{area:r[3],team:r[4],rows:0,netSales:0});
+   const gap=unassigned.get(territoryKey);
+   gap.rows++;gap.netSales+=r[9];
+  }
+  const next=owner??"";
+  if(next===r[0])return r;
+  if(owner){
+   const key=JSON.stringify([r[3],r[4],r[0],next]);
+   if(!transfers.has(key))transfers.set(key,{area:r[3],team:r[4],from:r[0],to:next,rows:0,netSales:0});
+   const record=transfers.get(key);
+   record.rows++;record.netSales+=r[9];
+  }
   const row=r.slice();row[0]=next;return row;
  });
- return [...transfers.values()].sort((a,b)=>compare(a.team,b.team)||compare(a.area,b.area)||compare(a.from,b.from));
+ return {
+  transfers:[...transfers.values()].sort((a,b)=>compare(a.team,b.team)||compare(a.area,b.area)||compare(a.from,b.from)),
+  unassigned:[...unassigned.values()].sort((a,b)=>compare(a.team,b.team)||compare(a.area,b.area))
+ };
+}
+export function reassignSales(daily,entries){
+ return projectWorkbookOwners(daily,entries).transfers;
 }
 export function yearsToRedistribute({incomingYear,sourceYear,releases,territoryRevision}){
  // A historical workbook never takes ownership away from a newer source.

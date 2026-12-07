@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {ownersFromWorkbook,reassignSales,yearsToRedistribute} from '../firebase-admin/territory-workbook.mjs';
+import {ownersFromWorkbook,projectWorkbookOwners,reassignSales,yearsToRedistribute} from '../firebase-admin/territory-workbook.mjs';
 const p=(name,team)=>({role:'rep',name,team,teams:[]});
 const profiles=[p('Ahmad','Mixif'),p('Omar','Mixif'),p('Layla','Nova'),p('Dana','Mixif')];
 const r=(rep,area,team,date,value,units=1)=>[rep,'C1','Pharmacy',area,team,'Group','Item',date,date.slice(0,7),value,units,2];
@@ -29,3 +29,17 @@ const releases=[{year:'2025',assignedAt:'A',masterRevision:'X',sourceRevision:'X
 assert.deepEqual(yearsToRedistribute({incomingYear:'2027',sourceYear:'2027',releases,territoryRevision:'A'}),['2026']);
 assert.deepEqual(yearsToRedistribute({incomingYear:'2025',sourceYear:'2026',releases,territoryRevision:'C'}),[]);
 console.log('PASS territory ownership, separate teams, returns, untouched totals, 2027 rollover, ambiguity and history selection');
+
+// The historical report projection is invariant to the original MR field.
+const arbitrary=raw.map((row,i)=>['Any former rep '+i,...row.slice(1)]);
+for(const input of [raw,arbitrary]){
+ const archiveDays=[{date:'2025-07-02',rows:input}];
+ const report=projectWorkbookOwners(archiveDays,plan.entries,{archive:true});
+ assert.deepEqual(archiveDays[0].rows,raw.map((row,i)=>[['Omar','Omar','Layla',''][i],...row.slice(1)]));
+ assert.deepEqual(report.unassigned,[{area:'Missing',team:'Mixif',rows:1,netSales:6}]);
+}
+const ambiguous=ownersFromWorkbook([...incoming,r('Dana','Gardens','Mixif','2026-07-01',80)],profiles);
+const ambiguousDays=[{date:'2025-07-02',rows:raw}];
+assert.equal(projectWorkbookOwners(ambiguousDays,ambiguous.entries,{archive:true}).unassigned[0].netSales,30);
+assert.deepEqual(ambiguousDays[0].rows.map(row=>row[0]),['','','Layla','']);
+console.log('PASS: archived amounts preserved and ownership independent of old MR, including missing and ambiguous territories');
