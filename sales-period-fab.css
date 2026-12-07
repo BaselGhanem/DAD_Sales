@@ -19,3 +19,29 @@ body:has(dialog[open]) .sales-period-fab,body:has(#dashboard details.filter[open
  body:has(#dashboard input:focus) .sales-period-fab,body:has(#dashboard select:focus) .sales-period-fab{display:none}
 }
 @media(prefers-reduced-motion:reduce){.sales-period-fab button,.sales-period-fab button svg{animation:none!important;transition:none!important}}
+
+/* The filter summary sits immediately above the period buttons. */
+#dashboard.has-floating-filter-summary :is(#chips,#oppChips){display:none}
+.sales-filter-fab{position:fixed;z-index:14;right:max(16px,calc((100vw - 1440px) / 2 + 15px));bottom:calc(67px + var(--fab-fit));width:max-content;max-width:min(300px,calc(100vw - 28px));padding:6px;border:1px solid #d7e7ed;border-radius:15px;background:#fbfdfff5;box-shadow:0 8px 26px #12365220;backdrop-filter:blur(9px);animation:sales-filter-enter .18s ease-out both}
+.sales-filter-fab-list{display:grid;gap:4px;max-height:min(41vh,250px);overflow:auto;margin:0;padding:0;list-style:none;scrollbar-width:thin}
+.sales-filter-fab-chip{display:flex;min-width:0;align-items:center;justify-content:space-between;gap:8px;padding:2px 3px 2px 9px;border:1px solid #d8eae8;border-radius:10px;background:#eef8f7;color:#315661;font-size:11px;font-weight:700;transition:border-color .16s ease,background .16s ease}
+.sales-filter-fab-chip:hover,.sales-filter-fab-chip:focus-within{border-color:#95c7bd;background:#e5f5f1}
+.sales-filter-fab-chip>span{max-width:235px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.sales-filter-fab-remove{display:grid;place-items:center;flex:0 0 29px;width:29px;height:29px;border:0;border-radius:8px;padding:0;background:transparent;color:#396068;cursor:pointer;font:700 17px/1 system-ui;transition:transform .16s ease,background .16s ease,color .16s ease}
+.sales-filter-fab-remove:hover,.sales-filter-fab-remove:focus-visible{background:#fbe9e7;color:#9e342c;transform:scale(1.08)}
+.sales-filter-fab-remove:active{transform:scale(.9)}
+.sales-filter-fab-more{display:block;margin:4px 0 0 auto;padding:4px 8px;border:0;border-radius:8px;background:transparent;color:#166c64;font-size:11px;font-weight:750}
+.sales-filter-fab-more:hover,.sales-filter-fab-more:focus-visible{background:#e8f6f3}
+.sales-filter-burst{position:fixed;z-index:18;pointer-events:none;border:1px solid #a0d2c7;background:#edf9f5;border-radius:10px;animation:sales-filter-burst .32s ease-out both}
+.sales-filter-burst i{position:absolute;left:calc(100% - 17px);top:50%;width:4px;height:4px;border-radius:50%;background:#249683;animation:sales-filter-spark .32s ease-out both}
+.sales-filter-burst i:nth-child(even){background:#81cbb9}
+@keyframes sales-filter-enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@keyframes sales-filter-burst{0%{opacity:.95}100%{opacity:0;transform:translateY(-4px) scale(.94)}}
+@keyframes sales-filter-spark{0%{opacity:0;transform:scale(.55)}22%{opacity:1}100%{opacity:0;transform:translate(var(--spark-x),var(--spark-y)) scale(.35)}}
+body:has(dialog[open]) .sales-filter-fab,body:has(#dashboard details.filter[open]) .sales-filter-fab{display:none}
+@media(max-width:680px){
+ .sales-filter-fab{right:11px;bottom:calc(119px + var(--fab-fit));max-width:min(240px,calc(100vw - 22px))}
+ .sales-filter-fab-remove{flex-basis:34px;width:34px;height:34px}
+ body:has(#dashboard input:focus) .sales-filter-fab,body:has(#dashboard select:focus) .sales-filter-fab{display:none}
+}
+@media(prefers-reduced-motion:reduce){.sales-filter-fab,.sales-filter-fab-chip,.sales-filter-fab-remove,.sales-filter-burst,.sales-filter-burst i{animation:none!important;transition:none!important}}
