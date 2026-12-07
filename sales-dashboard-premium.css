@@ -1,0 +1,72 @@
+
+/* Shared Sales Dashboard presentation. Does not style Opportunities or Follow-up. */
+#salesView{--dash-ink:#173748;--dash-muted:#54717f;--dash-line:#dce8ec;--dash-accent:#087d75;--dash-soft:#e7f5f3}
+#salesView .sales-hero{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:123px;padding:clamp(19px,3vw,36px);margin:0 0 12px;border:1px solid #254856;border-radius:21px;overflow:hidden;background:radial-gradient(ellipse at 87% 115%,#27958d66,transparent 59%),linear-gradient(115deg,#102b3f,#1c465c);color:white}
+#salesView .sales-hero::before{content:"";position:absolute;z-index:-1;inset:0 0 0 49%;background:repeating-linear-gradient(0deg,transparent 0 25px,#e5fcff15 26px 27px),repeating-linear-gradient(90deg,transparent 0 25px,#e5fcff15 26px 27px);mask-image:linear-gradient(90deg,transparent,#000)}
+#salesView .sales-hero-copy{min-width:0}
+#salesView .sales-hero-kicker{display:flex;gap:7px;align-items:center;margin-bottom:7px;color:#b7eee8;font-size:10px;font-weight:800;letter-spacing:.15em}
+#salesView .sales-hero-kicker i{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px #ffffff16}
+#salesView .sales-hero h2{margin:0;color:white;font-size:clamp(25px,3.6vw,42px);line-height:1.12;letter-spacing:-.045em}
+#salesView .sales-hero p{max-width:60ch;margin:7px 0 0;color:#e1f2f8;font-size:clamp(12px,1.25vw,14px);line-height:1.55}
+#salesView .sales-hero-mark{display:grid;place-items:center;flex:0 0 clamp(55px,9vw,87px);aspect-ratio:1;border:1px solid #d5fffb51;border-radius:23%;background:#f6ffff0e;color:#bdf5e9}
+#salesView .sales-hero-mark svg{width:82%;height:75%}
+#salesView>.toolbar{border:1px solid var(--dash-line);padding:9px 12px;border-radius:15px;margin:0 0 11px;gap:10px;box-shadow:none}
+#salesView>.toolbar .presets button{min-height:38px;padding:8px 13px;font-size:13px;border-radius:10px}
+#salesView>.toolbar .presets button.active{background:var(--dash-accent);border-color:var(--dash-accent);box-shadow:none}
+#salesView #periodLabel{margin:0 0 9px;color:var(--dash-muted);font-size:12px}
+#salesView #overview{gap:12px;margin:0 0 14px}
+#salesView #overview article{border:1px solid var(--dash-line);border-radius:16px;padding:15px 17px;min-height:108px;background:linear-gradient(150deg,#fff,#fafdfd);color:var(--dash-ink);box-shadow:0 8px 22px #173b5508}
+#salesView #overview article:first-child{border-color:#badfda;background:linear-gradient(155deg,#fff,var(--dash-soft))}
+#salesView #overview article :is(span,p,small){color:var(--dash-muted)}
+#salesView #overview article span{line-height:1.4;font-size:clamp(11px,1.25vw,14px);font-weight:750}
+#salesView #overview article strong{margin:5px 0 4px;color:var(--dash-ink);font-size:clamp(24px,3.1vw,40px);line-height:1.15;letter-spacing:-.04em;overflow-wrap:anywhere}
+#salesView #overview article:first-child strong{color:var(--dash-accent)}
+#salesView #overview #units{font-size:clamp(21px,2.8vw,36px)}
+#salesView #overview #units .sku-selection-note{font-size:12px;line-height:1.5;letter-spacing:0;padding-top:3px}
+#salesView #overview #comparison.positive{color:#087461}
+#salesView #overview #comparison.negative{color:#9a3c43}
+#salesView #overview #comparisonRange{display:block;line-height:1.35}
+#salesView :is(.filters-panel,.charts>article.panel,#movements){border:1px solid var(--dash-line);border-radius:17px;box-shadow:0 7px 25px #173b5508;background:white}
+#salesView>.filters-panel{margin:0 0 15px;padding:clamp(13px,2vw,20px)}
+#salesView>.filters-panel .section-head{margin:0 0 12px;align-items:center}
+#salesView .filters .filter>summary{background:#f6fafb;border-color:var(--dash-line)}
+#salesView .filters-panel #clear{min-height:37px;border-radius:9px;background:#fff;border-color:var(--dash-line);color:var(--dash-ink);box-shadow:none;white-space:nowrap}
+#salesView #chips:empty{display:none}
+#salesView #chips button{color:#096c63;background:var(--dash-soft);border-color:transparent}
+#salesView>.charts{gap:14px;margin-top:0}
+#salesView .sales-section-title{grid-column:1/-1;margin:2px 0 -5px}
+#salesView .sales-section-kicker{color:var(--dash-accent);font-size:10px;font-weight:800;line-height:1.35;letter-spacing:.13em}
+#salesView .sales-section-title h2,#salesView #movements h2{margin:2px 0 0;color:var(--dash-ink);font-size:20px;letter-spacing:-.025em}
+#salesView .charts>article.panel{padding:clamp(13px,2vw,21px);min-width:0}
+#salesView .charts>article .section-head h2{color:var(--dash-ink);font-size:clamp(15px,1.5vw,18px);letter-spacing:-.02em}
+#salesView .charts .chart-note{color:var(--dash-muted)}
+#salesView #movements{margin-top:14px;padding:clamp(13px,2vw,21px)}
+#salesView #movements .section-head{align-items:center}
+#salesView .sales-table-scroll{max-width:100%;overflow-x:auto;border:1px solid var(--dash-line);border-radius:12px}
+#salesView #movements table{margin:0;border:0;border-collapse:collapse}
+#salesView #movements th{background:#eef5f7;color:#355362}
+#salesView #movements tr:nth-child(even) td{background:#f8fbfc}
+#salesView #movements tr:hover td{background:var(--dash-soft)}
+#salesView #movements .customer-link{color:var(--dash-accent)}
+#salesView #movements .pagination{margin-top:12px}
+#salesView #movements:has(#rows:empty) .sales-table-scroll{display:none}
+#salesView :where(button,select,input,summary):focus-visible{outline:2px solid var(--dash-accent);outline-offset:2px}
+@media(max-width:680px){
+ #salesView .sales-hero{padding:17px 15px;border-radius:16px;min-height:0;gap:8px}
+ #salesView .sales-hero h2{font-size:clamp(21px,6.3vw,28px)}
+ #salesView .sales-hero-mark{flex-basis:47px}
+ #salesView #overview{gap:8px}
+ #salesView #overview article{min-height:76px;padding:11px 10px;border-radius:12px}
+ #salesView #overview article strong{font-size:clamp(22px,7vw,31px)}
+ #salesView .sales-table-scroll{overflow:visible;border:0}
+ #salesView #movements tr:nth-child(even) td,#salesView #movements tr:hover td{background:transparent}
+}
+@media(max-width:360px){#salesView .sales-hero-mark{display:none}}
+
+@media(min-width:1150px){#salesView #overview:has(#bonusUnits){grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:681px) and (max-width:1149px){
+ #salesView #overview:has(#bonusUnits){grid-template-columns:repeat(6,minmax(0,1fr))}
+ #salesView #overview:has(#bonusUnits)>article{grid-column:span 2}
+ #salesView #overview:has(#bonusUnits)>article:nth-child(-n+2){grid-column:span 3}
+}
+@media(max-width:680px){#salesView #overview:has(#bonusUnits)>article:last-child{grid-column:1/-1}}
