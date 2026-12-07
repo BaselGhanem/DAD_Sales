@@ -4,9 +4,9 @@ import {createApi,scopes} from "./management-api.js";
 const ORIGIN="https://dad-sales-50d3a.web.app", UID="BVvTHG5HYHVvhPIOt2lZsAwtgA32";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const $=id=>document.getElementById(id);
-const frames={sales:$("sales-frame"),management:$("management-frame")};
-const paths={sales:"./center/",management:"./management.html"};
-const normalize=t=>t==="management"?"management":"sales";
+const frames={sales:$("sales-frame"),management:$("management-frame"),preview:$("preview-frame")};
+const paths={sales:"./center/",management:"./management.html",preview:"./firebase-preview/"};
+const normalize=t=>t==="management"||t==="preview"?t:"sales";
 let view=normalize(new URL(location.href).searchParams.get("view")),grant=null,busy=false,timer=0,auth=null;
 const allowed=()=>grant!==null&&grant.until>Date.now()&&auth?.currentUser?.uid===UID;
 function closeFrames(){
@@ -51,7 +51,7 @@ if(location.origin!==ORIGIN||window!==window.top){
   onAuthStateChanged(auth,user=>{if(!user||user.uid!==UID){clear();}});
   $("authorize").disabled=false;
  }catch{$("status").textContent="The secure admin session could not be prepared.";}
- $("sales-tab").onclick=()=>go("sales");$("management-tab").onclick=()=>go("management");
+ $("sales-tab").onclick=()=>go("sales");$("management-tab").onclick=()=>go("management");$("preview-tab").onclick=()=>go("preview");
  $("authorize").onclick=async()=>{
   if(busy||!auth)return;
   busy=true;$("authorize").disabled=true;$("status").textContent="Waiting for Google authorization…";
@@ -73,7 +73,7 @@ if(location.origin!==ORIGIN||window!==window.top){
     $("session").textContent=Math.ceil((grant.until-Date.now())/60000)+" min";
    },1000);
   }catch(e){
-   const message=e?.code==="auth/popup-blocked"?"Allow the Google popup for this site and try again.":e?.code==="auth/popup-closed-by-user"?"Google authorization was cancelled.":e?.code?"Google authorization could not be completed.":e?.message||"Authorization could not be verified.";
+   const message=e?.code==="auth/popup-blocked"?"Allow the Google popup for this site and try again.":e?.code==="auth/popup-closed-by-user"?"Google authorization was cancelled.":e?.code?"Google authorization could not be completed ("+e.code+").":e?.message||"Authorization could not be verified.";
    await logout(message);
   }finally{busy=false;$("authorize").disabled=false;}
  };
