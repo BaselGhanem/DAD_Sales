@@ -13,3 +13,5 @@
 #opportunities .opportunity-kpis>article{min-width:0}
 #opportunities .opp-coverage{display:inline-flex;align-items:center;width:fit-content;min-height:25px;padding:4px 9px;margin-top:4px;border:1px solid #b8e2da;border-radius:999px;background:#e7f7f3;color:#145c54;font-size:clamp(10px,2.8vw,13px);font-weight:750;font-variant-numeric:tabular-nums}
 @media(max-width:680px){#opportunities .opportunity-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#opportunities .opportunity-kpis>article:last-child{grid-column:1/-1}}
+
+#opportunities .opp-coverage.opp-coverage-low{border-color:#ecc1bd;background:#fff0ef;color:#9f2824}
