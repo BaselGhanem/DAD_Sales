@@ -80,5 +80,10 @@ export function createApi(getAuthorization){
   invariant(!(result.errors||[]).length,"Authentication deletion rejected.");
   invariant(await lookup(id)===null,"Deleted identity is still present.");
  }
- return {get,list,commit,lookup,provision,change,remove,pendingFirstPasswords};
+ async function verifyAdminAccess(uid){
+  invariant(/^[0-9A-Za-z_-]{20,80}$/.test(uid),"Invalid administrator identity.");
+  const results=await Promise.all([get("system/account-operations-lock",true),call(identity+"/accounts:lookup",{body:{localId:[uid]},label:"Google account management access"})]);
+  invariant(results[1]?.users?.length===1&&results[1].users[0].localId===uid,"The authorized administrator could not be verified.");
+ }
+ return {get,list,commit,lookup,provision,change,remove,pendingFirstPasswords,verifyAdminAccess};
 }

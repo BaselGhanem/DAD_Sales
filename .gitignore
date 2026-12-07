@@ -8,3 +8,9 @@
 /Demo/credentials.csv
 /Demo/credentials.js
 /Demo/data/*.xlsx
+
+# Generated only by the allowlisted isolated admin Hosting build.
+/admin-hosting/public/center/
+/admin-hosting/public/vendor/
+/admin-hosting/public/premium-dialog.js
+/admin-hosting/public/premium-dialog.css

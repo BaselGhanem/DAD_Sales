@@ -1,3 +1,4 @@
+import {OAUTH_CLIENT_ID} from "./oauth-config.js";
 import {passwordChangeTimes,passwordChangeDate} from "./password-tracking.js?v=20261206-password-tracking";
 import {mountPasswordShare} from "./password-share.js?v=3-copy-close";
 import {createApi,scopes,identityOf} from "./management-api.js";
@@ -15,11 +16,13 @@ const operations={
  suspend:["Suspend account","Immediately removes sales access and disables Authentication. Keeps the profile and historical sales."],
  delete:["Delete account","Permanently deletes the disabled Authentication identity and employee profile. Historical sales remain; the account ID cannot be reused."]
 };
-let authorization=null,expires=0,busy=false,writing=false,profiles=[],selected=null,lock=null,directory=[],requests=[],directoryIssue="",passwordDates=new Map(),configured=false,editingClient=false;
+let authorization=null,expires=0,busy=false,writing=false,profiles=[],selected=null,lock=null,directory=[],requests=[],directoryIssue="",passwordDates=new Map();
 const api=createApi(()=>authorization&&Date.now()<expires?authorization:null);
 const status=(message,tone="")=>{$("status").textContent=message;$("status").dataset.state=tone;};
 const error=message=>{$("editor-status").textContent=message;};
-const validClient=value=>/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(value);
+const workspace=()=>{
+ try{return window.parent!==window&&window.parent.location.origin===origin?window.parent.dadWorkspace:null;}catch{return null;}
+};
 const connected=()=>!!authorization&&Date.now()<expires;
 const locked=()=>!!(lock&&lock.status!=="idle");
 const assigned=p=>[...new Set([p.team,...(p.teams||[])].filter(Boolean))];
@@ -42,10 +45,6 @@ function controls(){
  const online=connected(),blocked=locked()||!!directoryIssue;
  sessionDisplay();
  $("connect").disabled=busy;$("disconnect").hidden=!online;$("disconnect").disabled=busy;
- $("client-settings").hidden=online||(configured&&!editingClient);
- $("client-toggle").hidden=online||!configured;$("client-toggle").disabled=busy;
- $("client-toggle").textContent=editingClient?"Hide Client ID":"Change Client ID";
- $("client").disabled=busy||online;
  $("registry").hidden=!online;$("refresh").disabled=busy;
  $("create").disabled=busy||!online||blocked;$("hide-inactive").disabled=busy||!online||locked();
  $("apply").disabled=busy||editorFinished;$("operation").disabled=busy||editorFinished;$("cancel").disabled=busy;$("editor-close").disabled=busy;
@@ -167,9 +166,9 @@ function confirmAction(title,message){
 }
 $("connect").addEventListener("click",()=>{
  if(busy)return;
+ if(workspace()){workspace().requireAuthorization();return;}
  if(location.origin!==origin||window.top!==window.self){status("Administration is available only on the isolated Firebase Hosting origin.","error");return;}
- const clientId=$("client").value.trim();
- if(!validClient(clientId)){status("Enter the public OAuth web client ID.","error");return;}
+ const clientId=OAUTH_CLIENT_ID;
  if(!window.google?.accounts?.oauth2){status("Google authorization library unavailable. Refresh the page.","error");return;}
  busy=true;controls();status("Waiting for Google authorization…");
  try{
@@ -179,18 +178,16 @@ $("connect").addEventListener("click",()=>{
     authorization=response.access_token;delete response.access_token;
     const lifetime=Number(response.expires_in);if(!Number.isFinite(lifetime)||lifetime<=0)throw Error("Invalid Google token lifetime.");expires=Date.now()+lifetime*1000-30000;
     if(expires<=Date.now()+60000)throw Error("Authorization lifetime is too short. Reauthorize.");
-    // Only the public OAuth client ID is retained; no access token is persisted.
-    configured=true;editingClient=false;try{localStorage.setItem("dad-admin-public-client-id",clientId);}catch{}
     await refresh();
    }catch(e){disconnect();status(e.message||"Authorization failed.","error");}
    finally{busy=false;controls();}
   },error_callback:()=>{busy=false;disconnect();status("Google authorization was cancelled or unavailable.","error");}});
-  client.requestAccessToken({prompt:configured&&!editingClient?"":"select_account"});
+  client.requestAccessToken({prompt:""});
  }catch(e){busy=false;disconnect();status("Could not open the Google authorization window.","error");}
 });
-$("disconnect").addEventListener("click",()=>{if(!busy)disconnect();});
+$("disconnect").addEventListener("click",()=>{if(!busy){if(workspace())workspace().signOut();else disconnect();}});
 $("refresh").addEventListener("click",async()=>{if(busy)return;busy=true;controls();try{await refresh();}catch(e){status(e.message,"error");}finally{busy=false;controls();}});
-$("create").onclick=()=>open(null);$("search").addEventListener("input",render);for(const id of employeeFilterIds)$(id).addEventListener("change",render);$("clear-filters").onclick=()=>{for(const id of ["search",...employeeFilterIds])$(id).value="";render();};$("request-filter").addEventListener("change",renderRequests);$("hide-inactive").onclick=hideNames;$("client-toggle").onclick=()=>{if(busy||connected())return;editingClient=!editingClient;controls();if(editingClient)$("client").focus();};
+$("create").onclick=()=>open(null);$("search").addEventListener("input",render);for(const id of employeeFilterIds)$(id).addEventListener("change",render);$("clear-filters").onclick=()=>{for(const id of ["search",...employeeFilterIds])$(id).value="";render();};$("request-filter").addEventListener("change",renderRequests);$("hide-inactive").onclick=hideNames;
 $("operation").addEventListener("change",updateEditor);
 $("show-password").addEventListener("change",()=>{$("new-password").type=$("confirm-password").type=$("show-password").checked?"text":"password";});
 $("cancel").onclick=$("editor-close").onclick=()=>{if(!busy)$("editor").close();};
@@ -226,6 +223,15 @@ window.addEventListener("beforeunload",e=>{if(writing){e.preventDefault();e.retu
 window.addEventListener("pagehide",()=>{passwordShare.hide();authorization=null;expires=0;clearSecrets();$("registry").hidden=true;});
 window.addEventListener("pageshow",e=>{if(e.persisted&&!busy)disconnect();});
 setInterval(()=>{if(authorization&&Date.now()>=expires&&!busy)disconnect("Authorization expired. Authorize Google again.");else sessionDisplay();},1000);
-try{$("client").value=localStorage.getItem("dad-admin-public-client-id")||"";}catch{}
-configured=validClient($("client").value);
 if(location.origin!==origin){$("connect").disabled=true;status("Open this page on the isolated Firebase Hosting domain.","error");}else controls();
+
+const bridged=workspace();
+if(bridged){
+ $("workspace-back").onclick=e=>{e.preventDefault();if(!writing)bridged.go("sales");};
+ const grant=bridged.getManagementSession(window);
+ if(grant){
+  authorization=grant.access;expires=grant.until;busy=true;controls();
+  refresh().catch(e=>{disconnect("The connected Google account could not open the employee registry.");status(e.message,"error");})
+   .finally(()=>{busy=false;controls()});
+ }
+}

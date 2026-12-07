@@ -1,3 +1,4 @@
+import {OAUTH_CLIENT_ID} from "./oauth-config.js";
 (function probe(){
   "use strict";
   const ORIGIN=`https://dad-sales-50d3a.web.app`,PROJECT=`dad-sales-50d3a`,SCOPE=`https://www.googleapis.com/auth/identitytoolkit`,UID=`dad-mr001`;
@@ -14,8 +15,7 @@
   }
   $(`test-form`).addEventListener(`submit`,e=>{
     e.preventDefault();if(busy)return;
-    const id=$(`client`).value.trim();
-    if(!/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(id)){say(`Enter the public OAuth web client ID, not a secret or access token.`,`error`);return;}
+    const id=OAUTH_CLIENT_ID;
     if(!window.google?.accounts?.oauth2){say(`Google authorization library unavailable. Refresh and retry.`,`error`);return;}
     busy=true;btn.disabled=true;say(`Waiting for Google authorization…`);
     const done=()=>{busy=false;btn.disabled=false;};
@@ -33,5 +33,5 @@
       client.requestAccessToken({prompt:`select_account`});
     }catch{say(`Could not open Google authorization. Check the OAuth client configuration.`,`error`);done();}
   });
-  btn.disabled=false;say(`Ready. Enter the web client ID created for this isolated origin.`);
+  btn.disabled=false;say(`Ready. Authorize Google to run the read-only check.`);
 })();
