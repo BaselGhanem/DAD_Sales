@@ -24,72 +24,98 @@ function priorities(rows,owned,selected,areas,from,to,withBonus=false){
  }
  return [...clients.values()].map(c=>({...c,missing:wanted.filter(item=>(c.units.get(item)||0)<=0)})).filter(c=>c.companyNet>0&&c.missing.length>0).sort((a,b)=>b.companyNet-a.companyNet||b.missing.length-a.missing.length||a.name.localeCompare(b.name,`en`));
 }
-window.OpportunityMath={compute,priorities,territoryScope};
-window.SalesOpportunities={init({rows,ownRows,latest,years,chronicComparison=false,showBonus=false}){
+const normalizeSearch=value=>String(value??``).trim().toLocaleLowerCase().normalize(`NFC`);
+const chronicTeam=team=>team===`__comparison_chronic__`||/^cardio [1-4]$/.test(String(team??``).trim().toLowerCase().replace(/\s+/g,` `));
+function matchesFacets(row,facets,except){
+ return Object.entries(facets).every(([key,values])=>key===except||!values.size||values.has(row[key]));
+}
+function facetOptions(rows,facets,key){
+ return [...new Set(rows.filter(row=>matchesFacets(row,facets,key)).map(row=>row[key]).filter(Boolean))];
+}
+function filterCustomers(customers,{query=``,low=0,high=Infinity,minMissing=1,priorityMode=false}={}){
+ const search=normalizeSearch(query);
+ return customers.filter(c=>{
+  const value=priorityMode?c.companyNet:c.otherValue;
+  return (!search||normalizeSearch(c.name).includes(search)||normalizeSearch(c.customer).includes(search))&&value>=low&&value<=high&&(!priorityMode||c.missing.length>=minMissing);
+ });
+}
+window.OpportunityMath={compute,priorities,territoryScope,matchesFacets,facetOptions,filterCustomers};
+window.SalesOpportunities={init({rows,ownRows,latest,years,chronicComparison=false,showBonus=false,comparisonReady=null}){
  let profileContext;
  let year=latest.slice(0,4);
- const purchaseScope=chronicComparison?`Chronic`:`company`;
- const lastPurchaseLabel=`Last ${purchaseScope} purchase`;
- const netPurchasesLabel=`Net ${purchaseScope} purchases`;
- const owned=[...new Set(ownRows.map(r=>r.item))].sort((a,b)=>a.localeCompare(b)),allAreas=[...new Set(ownRows.map(r=>r.area))].sort((a,b)=>a.localeCompare(b,`en`));let selectedUnits=new Set(),selectedSupervisors=new Set(),selectedTeams=new Set(),selectedReps=new Set(),allowedItems=new Set(owned),priorityMode=false,areas=new Set(),selectedItems=new Set(),periodMode=`year`,page=1,current=[];const from=$(`oppFrom`),to=$(`oppTo`),item=$(`oppItem`);
+ let restrictedComparison=chronicComparison;
+ const purchaseScope=()=>restrictedComparison?`Chronic`:`company`;
+ const lastPurchaseLabel=()=>`Last ${purchaseScope()} purchase`;
+ const netPurchasesLabel=()=>`Net ${purchaseScope()} purchases`;
+ const owned=[...new Set(ownRows.map(r=>r.item))].sort((a,b)=>a.localeCompare(b)),allAreas=[...new Set(ownRows.map(r=>r.area))].sort((a,b)=>a.localeCompare(b,`en`));let availableAreas=new Set(allAreas),selectedUnits=new Set(),selectedSupervisors=new Set(),selectedTeams=new Set(),selectedReps=new Set(),allowedItems=new Set(owned),priorityMode=false,areas=new Set(),selectedItems=new Set(),periodMode=`year`,page=1,current=[];const from=$(`oppFrom`),to=$(`oppTo`),item=$(`oppItem`);
  const group=$(`oppGroup`),query=$(`oppCustomerSearch`),minValue=$(`oppMinValue`),maxValue=$(`oppMaxValue`),minMissing=$(`oppMinMissing`);
  for(const value of [...new Set(ownRows.map(r=>r.group))].sort((a,b)=>a.localeCompare(b)))group.add(new Option(value,value));
  for(const value of owned)item.add(new Option(value,value));
  const itemOptions=$(`oppItemOptions`);
  for(const value of [``,...owned]){const label=document.createElement(`label`),box=document.createElement(`input`);box.type=`checkbox`;box.value=value;box.checked=!value;box.onchange=()=>{if(!value)selectedItems.clear();else if(box.checked)selectedItems.add(value);else selectedItems.delete(value);render()};const title=value||`All my items`;label.dataset.search=title.toLocaleLowerCase();label.append(box,document.createTextNode(title));itemOptions.append(label)}
- $(`oppItemSearch`).oninput=e=>{for(const label of itemOptions.children)label.hidden=!label.dataset.search.includes(e.target.value.toLocaleLowerCase())||(!!label.querySelector(`input`).value&&!allowedItems.has(label.querySelector(`input`).value)&&!selectedItems.has(label.querySelector(`input`).value))};
+ $(`oppItemSearch`).oninput=e=>{for(const label of itemOptions.children)label.hidden=!label.dataset.search.includes(normalizeSearch(e.target.value))||(!!label.querySelector(`input`).value&&!allowedItems.has(label.querySelector(`input`).value)&&!selectedItems.has(label.querySelector(`input`).value))};
 
  from.value=`${latest.slice(0,4)}-01-01`;to.value=latest;
 
  function picker(prefix,values,selected,allLabel){
   const host=$(`${prefix}Options`),search=$(`${prefix}Search`);host.replaceChildren();
   $(`${prefix}Title`).textContent=selected.size===1?[...selected][0]:selected.size?`${selected.size} selected`:allLabel;
-  for(const value of [...new Set([...values,...selected])].sort((a,b)=>a.localeCompare(b))){const label=document.createElement(`label`),box=document.createElement(`input`);box.type=`checkbox`;box.value=value;box.checked=selected.has(value);label.dataset.search=value.toLocaleLowerCase();label.hidden=!label.dataset.search.includes(search.value.toLocaleLowerCase());box.onchange=()=>{box.checked?selected.add(value):selected.delete(value);render();for(const input of host.querySelectorAll(`input`))if(input.value===value)input.focus({preventScroll:true})};label.append(box,document.createTextNode(value));host.append(label)}
+  for(const value of [...new Set([...values,...selected])].sort((a,b)=>a.localeCompare(b))){const label=document.createElement(`label`),box=document.createElement(`input`);box.type=`checkbox`;box.value=value;box.checked=selected.has(value);label.dataset.search=normalizeSearch(value);label.hidden=!label.dataset.search.includes(normalizeSearch(search.value));box.onchange=()=>{box.checked?selected.add(value):selected.delete(value);render();for(const input of host.querySelectorAll(`input`))if(input.value===value)input.focus({preventScroll:true})};label.append(box,document.createTextNode(value));host.append(label)}
   if(!host.children.length)host.textContent=`No options available.`;
-  search.oninput=()=>{for(const label of host.children)label.hidden=!label.dataset.search.includes(search.value.toLocaleLowerCase())};
+  search.oninput=()=>{for(const label of host.children)label.hidden=!label.dataset.search.includes(normalizeSearch(search.value))};
  }
  const options=$(`oppAreas`);for(const value of allAreas){const label=document.createElement(`label`),box=document.createElement(`input`);box.type=`checkbox`;box.onchange=()=>{box.checked?areas.add(value):areas.delete(value);render()};label.append(box,document.createTextNode(value));label.dataset.search=value;options.append(label)}
- $(`oppAreaSearch`).oninput=e=>{const territory=territoryScope(countryScope(),selectedTeams,selectedReps);for(const label of options.children)label.hidden=(!territory.areas.has(label.dataset.search)&&!areas.has(label.dataset.search))||!label.dataset.search.includes(e.target.value)};
- function table(){const pages=Math.max(1,Math.ceil(current.length/25));page=Math.min(page,pages);$(`oppRows`).innerHTML=current.slice((page-1)*25,page*25).map(c=>{const values=priorityMode?[c.name,[...c.areas].join(`, `),c.last?c.last.split(`-`).reverse().join(`/`):`—`,n(c.companyNet),c.missing.join(`, `)]:[c.name,[...c.areas].join(`, `),c.last?c.last.split(`-`).reverse().join(`/`):`—`,n(c.otherValue),n([...c.otherItems.values()].filter(v=>v>0).length)];const labels=priorityMode?[`Customer`,`Area`,lastPurchaseLabel,netPurchasesLabel,`Your items to follow up`]:[`Customer`,`Area`,`Last purchase of other items`,`Net purchases of other items`,`Other items purchased`];if(showBonus){const net=values.splice(3,1)[0];labels.splice(3,1);values.push(BonusView.percent(c.bonusTotal),net);labels.push(`Bonus %`,`Net Sales`)}return `<tr>${values.map((v,i)=>`<td data-label="${labels[i]}">${i===0?`<button type="button" class="customer-link" data-profile-customer="${escape(c.customer)}">${escape(v)}</button>`:escape(v)}</td>`).join(``)}</tr>`}).join(``);$(`oppPage`).textContent=`${page} / ${pages}`;$(`oppPrev`).disabled=page<=1;$(`oppNext`).disabled=page>=pages}
+ function paintAreas(){for(const label of options.children){const name=label.dataset.search;label.hidden=(!availableAreas.has(name)&&!areas.has(name))||!normalizeSearch(name).includes(normalizeSearch($(`oppAreaSearch`).value));label.querySelector(`input`).checked=areas.has(name)}}
+ $(`oppAreaSearch`).oninput=paintAreas;
+ function table(){const pages=Math.max(1,Math.ceil(current.length/25));page=Math.min(page,pages);$(`oppRows`).innerHTML=current.slice((page-1)*25,page*25).map(c=>{const values=priorityMode?[c.name,[...c.areas].join(`, `),c.last?c.last.split(`-`).reverse().join(`/`):`—`,n(c.companyNet),c.missing.join(`, `)]:[c.name,[...c.areas].join(`, `),c.last?c.last.split(`-`).reverse().join(`/`):`—`,n(c.otherValue),n([...c.otherItems.values()].filter(v=>v>0).length)];const labels=priorityMode?[`Customer`,`Area`,lastPurchaseLabel(),netPurchasesLabel(),`Your items to follow up`]:[`Customer`,`Area`,`Last purchase of other items`,`Net purchases of other items`,`Other items purchased`];if(showBonus){const net=values.splice(3,1)[0];labels.splice(3,1);values.push(BonusView.percent(c.bonusTotal),net);labels.push(`Bonus %`,`Net Sales`)}return `<tr>${values.map((v,i)=>`<td data-label="${labels[i]}">${i===0?`<button type="button" class="customer-link" data-profile-customer="${escape(c.customer)}">${escape(v)}</button>`:escape(v)}</td>`).join(``)}</tr>`}).join(``);$(`oppPage`).textContent=`${page} / ${pages}`;$(`oppPrev`).disabled=page<=1;$(`oppNext`).disabled=page>=pages}
  const portfolio=()=>ownRows.filter(row=>row.month.slice(0,4)>=from.value.slice(0,4)&&row.month.slice(0,4)<=to.value.slice(0,4));
- const countryScope=()=>portfolio().filter(r=>(!selectedUnits.size||selectedUnits.has(r.businessUnit))&&(!selectedSupervisors.size||selectedSupervisors.has(r.supervisor)));
- function render(){if(!from.value||!to.value||from.value>to.value){$(`oppStatus`).textContent=`Select a valid date range.`;return}page=1;
+ function render(){page=1;
+  const invalidDates=!from.value||!to.value||from.value>to.value;
   SalesYears.updatePeriod($(`opportunities`).querySelector(`.toolbar`),from.value,to.value);
   $(`oppMonth`).textContent=SalesYears.monthLabel(year,latest,years);
   $(`oppYear`).textContent=year===latest.slice(0,4)?`Year to date`:`Full year`;
- for(const [id,mode] of [[`oppMonth`,`month`],[`oppYear`,`year`]]){$(id).classList.toggle(`active`,periodMode===mode);$(id).setAttribute(`aria-pressed`,`${periodMode===mode}`)}
- if($(`oppUnitPicker`)){const ownRows=portfolio();picker(`oppUnit`,[...new Set(ownRows.map(r=>r.businessUnit))].sort(),selectedUnits,`All business units`);picker(`oppSupervisor`,[...new Set(ownRows.filter(r=>!selectedUnits.size||selectedUnits.has(r.businessUnit)).map(r=>r.supervisor))].sort(),selectedSupervisors,`All supervisors`);}
- const hierarchyRows=countryScope();
- const availableReps=new Set(hierarchyRows.filter(r=>!selectedTeams.size||selectedTeams.has(r.team)).map(r=>r.rep));
- const territory=territoryScope(countryScope(),selectedTeams,selectedReps),scopedOwn=territory.ownRows;
- picker(`oppTeam`,[...new Set(hierarchyRows.filter(r=>!selectedReps.size||selectedReps.has(r.rep)).map(r=>r.team))].sort(),selectedTeams,`All teams`);
- picker(`oppRep`,[...availableReps].sort((a,b)=>a.localeCompare(b)),selectedReps,`All representatives`);
- for(const label of options.children){label.hidden=(!territory.areas.has(label.dataset.search)&&!areas.has(label.dataset.search))||!label.dataset.search.includes($(`oppAreaSearch`).value);label.querySelector(`input`).checked=areas.has(label.dataset.search)}
- const selectedGroup=group.value;group.replaceChildren(new Option(`All groups`,``));for(const value of [...new Set([...scopedOwn.map(r=>r.group),...(selectedGroup?[selectedGroup]:[])])].sort())group.add(new Option(value,value));if([...group.options].some(option=>option.value===selectedGroup))group.value=selectedGroup;
- const scopeItems=group.value?territory.items.filter(value=>scopedOwn.some(r=>r.item===value&&r.group===group.value)):territory.items;
- allowedItems=new Set(scopeItems);
- const companyScope=rows.filter(r=>territory.areas.has(r.area));
- // A conflicting selection must yield no matches, never silently broaden the scope.
+  for(const [id,mode] of [[`oppMonth`,`month`],[`oppYear`,`year`]]){$(id).classList.toggle(`active`,periodMode===mode);$(id).setAttribute(`aria-pressed`,`${periodMode===mode}`)}
+ const base=invalidDates?[]:portfolio(),selectedGroup=group.value;
+ const facets={businessUnit:selectedUnits,supervisor:selectedSupervisors,team:selectedTeams,rep:selectedReps,area:areas,group:new Set(selectedGroup?[selectedGroup]:[]),item:selectedItems};
+ if($(`oppUnitPicker`)){
+  picker(`oppUnit`,facetOptions(base,facets,`businessUnit`),selectedUnits,`All business units`);
+  picker(`oppSupervisor`,facetOptions(base,facets,`supervisor`),selectedSupervisors,`All supervisors`);
+ }
+ picker(`oppTeam`,facetOptions(base,facets,`team`),selectedTeams,`All teams`);
+ picker(`oppRep`,facetOptions(base,facets,`rep`),selectedReps,`All representatives`);
+ availableAreas=new Set(facetOptions(base,facets,`area`));paintAreas();
+ group.replaceChildren(new Option(`All groups`,``));for(const value of [...new Set([...facetOptions(base,facets,`group`),...(selectedGroup?[selectedGroup]:[])])].sort())group.add(new Option(value,value));group.value=selectedGroup;
+ // Options cascade; the comparison still uses the selected portfolio across the
+ // chosen years. Area and date limit customer purchases, not historical product ownership.
+ const ownership={businessUnit:selectedUnits,supervisor:selectedSupervisors,team:selectedTeams,rep:selectedReps};
+ const territory=territoryScope(base.filter(row=>matchesFacets(row,ownership)),new Set(),new Set()),scopedOwn=territory.ownRows;
+ const scopeItems=[...new Set(scopedOwn.filter(r=>!selectedGroup||r.group===selectedGroup).map(r=>r.item))];
+ allowedItems=new Set(facetOptions(base,facets,`item`));
+ restrictedComparison=chronicComparison||(selectedReps.size===1&&base.some(r=>selectedReps.has(r.rep)&&chronicTeam(r.team)));
+ const chronicOnly=restrictedComparison;
+ const comparisonMatch=r=>territory.areas.has(r.area)&&(!chronicOnly||chronicTeam(r.team));
+ const companyScope=rows.filter(comparisonMatch);
  const effectiveItems=selectedItems.size?scopeItems.filter(value=>selectedItems.has(value)):scopeItems;
- const profileItems=new Set(effectiveItems);
- const profileGroup=group.value,profileAreas=new Set(areas);
+ const profileItems=new Set(effectiveItems),profileAreas=new Set(areas);
  const profilePortfolio=new Set(scopedOwn.map(row=>JSON.stringify([row.rep,row.team,row.area,row.item])));
  profileContext={
   from:from.value,to:to.value,months:new Set(),
   matchesPortfolio:row=>profilePortfolio.has(JSON.stringify([row.rep,row.team,row.area,row.item]))&&(!profileAreas.size||profileAreas.has(row.area)),
-  matchesItem:row=>profileItems.has(row.item)&&(!profileGroup||row.group===profileGroup),
+  matchesItem:row=>profileItems.has(row.item)&&(!selectedGroup||row.group===selectedGroup),
   matchesArea:row=>territory.areas.has(row.area)&&(!profileAreas.size||profileAreas.has(row.area)),
+  matchesComparison:row=>comparisonMatch(row)&&(!profileAreas.size||profileAreas.has(row.area)),
   otherExclusion:priorityMode?undefined:profileItems
  };
- const allowed=new Set(scopeItems);
- for(const label of itemOptions.children){const radio=label.querySelector(`input`);label.hidden=!!radio.value&&!allowed.has(radio.value)&&!selectedItems.has(radio.value)||!label.dataset.search.includes($(`oppItemSearch`).value.toLocaleLowerCase())}
+ const allowed=allowedItems;
+ for(const label of itemOptions.children){const radio=label.querySelector(`input`);label.hidden=!!radio.value&&!allowed.has(radio.value)&&!selectedItems.has(radio.value)||!label.dataset.search.includes(normalizeSearch($(`oppItemSearch`).value))}
  const low=minValue.value===``?0:Number(minValue.value),high=maxValue.value===``?Infinity:Number(maxValue.value);
- if(low>high){$(`oppStatus`).textContent=`Minimum purchases cannot exceed maximum purchases.`;return}
- current=effectiveItems.length?(priorityMode?priorities:compute)(companyScope,territory.items,effectiveItems,areas,from.value,to.value,showBonus):[];
- const search=query.value.trim().toLocaleLowerCase();
- current=current.filter(c=>{const value=priorityMode?c.companyNet:c.otherValue;return (!search||c.name.toLocaleLowerCase().includes(search)||c.customer.toLocaleLowerCase().includes(search))&&value>=low&&value<=high&&(!priorityMode||c.missing.length>=Math.max(1,Number(minMissing.value)||1))});
- $(`oppMissingField`).hidden=!priorityMode;$(`oppValueFilterHint`).textContent=priorityMode?`Purchase value: net ${purchaseScope} purchases`:`Purchase value: net purchases of other items`;
-KpiCounter.set(`oppCount`,current.length);KpiCounter.set(`oppValue`,current.reduce((s,c)=>s+(priorityMode?c.companyNet:c.otherValue),0));$(`oppAreaTitle`).textContent=areas.size?`${areas.size} areas selected`:`All areas`;$(`oppItemTitle`).textContent=selectedItems.size===1?[...selectedItems][0]:selectedItems.size?`${selectedItems.size} items selected`:`All my items`;for(const box of itemOptions.querySelectorAll(`input`))box.checked=box.value?selectedItems.has(box.value):!selectedItems.size;const chips=$(`oppChips`);chips.replaceChildren();for(const [values,label] of [[selectedUnits,`Business unit`],[selectedSupervisors,`Supervisor`],[selectedTeams,`Team`],[selectedReps,`Representative`]])for(const value of values){const button=document.createElement(`button`);button.type=`button`;button.textContent=`${label}: ${value} ×`;button.onclick=()=>{values.delete(value);render()};chips.append(button)}for(const [control,label] of [[group,`Product group`],[query,`Customer`],[minValue,`Minimum purchases`],[maxValue,`Maximum purchases`],...(priorityMode?[[minMissing,`Minimum item count`]]:[])])if(control.value){const b=document.createElement(`button`);b.type=`button`;b.textContent=`${label}: ${control.value} ×`;b.onclick=()=>{control.value=``;render()};chips.append(b)}for(const area of areas){const b=document.createElement(`button`);b.type=`button`;b.textContent=`${area} ×`;b.onclick=()=>{areas.delete(area);for(const label of options.children)label.querySelector(`input`).checked=areas.has(label.dataset.search);render()};chips.append(b)}for(const value of selectedItems){const b=document.createElement(`button`);b.type=`button`;b.textContent=`${value} ×`;b.onclick=()=>{selectedItems.delete(value);render()};chips.append(b)}$(`oppStatus`).textContent=current.length?`${current.length} customers match this period and filters`:`No opportunities match this period and filters.`;const section=$(`opportunities`);section.querySelector(`.filters-panel h2`).textContent=priorityMode?`Follow-up priorities`:`Sales opportunities`;$(`oppCount`).previousElementSibling.textContent=priorityMode?`Customers to follow up`:`Opportunity customers`;$(`oppValue`).previousElementSibling.textContent=priorityMode?netPurchasesLabel:`Net purchases of other items`;const headings=priorityMode?[`Customer`,`Area`,lastPurchaseLabel,netPurchasesLabel,`Your items to follow up`]:[`Customer`,`Area`,`Last purchase of other items`,`Net purchases of other items`,`Other items purchased`];const netScope=showBonus?headings.splice(3,1)[0]:null;if(showBonus)headings.push(`Bonus %`,`Net Sales`);section.querySelectorAll(`thead th`).forEach((th,i)=>{th.textContent=headings[i];if(showBonus&&i===headings.length-1)th.title=netScope});table()}
+ const benchmarkMissing=comparisonReady!==null&&[...years.keys()].some(y=>y>=from.value.slice(0,4)&&y<=to.value.slice(0,4)&&!comparisonReady.has(y));
+ const problem=invalidDates?`Select a valid date range.`:benchmarkMissing?`Comparison data for this supervisor needs to be refreshed. Contact your administrator.`:low>high?`Minimum purchases cannot exceed maximum purchases.`:``;
+ const compatible=base.some(row=>matchesFacets(row,facets));
+ current=!problem&&compatible&&effectiveItems.length?(priorityMode?priorities:compute)(companyScope,territory.items,effectiveItems,areas,from.value,to.value,showBonus):[];
+ current=filterCustomers(current,{query:query.value,low,high,minMissing:Math.max(1,Number(minMissing.value)||1),priorityMode});
+ $(`oppMissingField`).hidden=!priorityMode;$(`oppValueFilterHint`).textContent=priorityMode?`Purchase value: net ${purchaseScope()} purchases`:`Purchase value: net purchases of other items`;
+if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}else{KpiCounter.set(`oppCount`,current.length);KpiCounter.set(`oppValue`,current.reduce((s,c)=>s+(priorityMode?c.companyNet:c.otherValue),0));}$(`oppAreaTitle`).textContent=areas.size?`${areas.size} areas selected`:`All areas`;$(`oppItemTitle`).textContent=selectedItems.size===1?[...selectedItems][0]:selectedItems.size?`${selectedItems.size} items selected`:`All my items`;for(const box of itemOptions.querySelectorAll(`input`))box.checked=box.value?selectedItems.has(box.value):!selectedItems.size;const chips=$(`oppChips`);chips.replaceChildren();for(const [values,label] of [[selectedUnits,`Business unit`],[selectedSupervisors,`Supervisor`],[selectedTeams,`Team`],[selectedReps,`Representative`]])for(const value of values){const button=document.createElement(`button`);button.type=`button`;button.textContent=`${label}: ${value} ×`;button.onclick=()=>{values.delete(value);render()};chips.append(button)}for(const [control,label] of [[group,`Product group`],[query,`Customer`],[minValue,`Minimum purchases`],[maxValue,`Maximum purchases`],...(priorityMode?[[minMissing,`Minimum item count`]]:[])])if(control.value){const b=document.createElement(`button`);b.type=`button`;b.textContent=`${label}: ${control.value} ×`;b.onclick=()=>{control.value=``;render()};chips.append(b)}for(const area of areas){const b=document.createElement(`button`);b.type=`button`;b.textContent=`${area} ×`;b.onclick=()=>{areas.delete(area);for(const label of options.children)label.querySelector(`input`).checked=areas.has(label.dataset.search);render()};chips.append(b)}for(const value of selectedItems){const b=document.createElement(`button`);b.type=`button`;b.textContent=`${value} ×`;b.onclick=()=>{selectedItems.delete(value);render()};chips.append(b)}$(`oppStatus`).textContent=problem||(current.length?`${current.length} customers match this period and filters`:`No opportunities match this period and filters.`);const section=$(`opportunities`);section.querySelector(`.filters-panel h2`).textContent=priorityMode?`Follow-up priorities`:`Sales opportunities`;$(`oppCount`).previousElementSibling.textContent=priorityMode?`Customers to follow up`:`Opportunity customers`;$(`oppValue`).previousElementSibling.textContent=priorityMode?netPurchasesLabel():`Net purchases of other items`;const headings=priorityMode?[`Customer`,`Area`,lastPurchaseLabel(),netPurchasesLabel(),`Your items to follow up`]:[`Customer`,`Area`,`Last purchase of other items`,`Net purchases of other items`,`Other items purchased`];const netScope=showBonus?headings.splice(3,1)[0]:null;if(showBonus)headings.push(`Bonus %`,`Net Sales`);section.querySelectorAll(`thead th`).forEach((th,i)=>{th.textContent=headings[i];if(showBonus&&i===headings.length-1)th.title=netScope});table()}
  const yearPicker=SalesYears.picker($(`opportunities`).querySelector(`.toolbar`),years,year,value=>{
   year=value;
   setPeriod(`year`);

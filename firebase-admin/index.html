@@ -53,9 +53,10 @@
     </div>
     <fieldset class="scope-fieldset"><legend id="territory-list-label">Choose representatives</legend><div class="scope-options" id="territory-reps"></div></fieldset>
     <div class="scope-help"><p class="muted" id="scope-directory-status" role="status" aria-live="polite">Open to load choices.</p><button id="scope-retry" type="button" class="secondary" hidden>Retry choices</button><button id="scope-clear" type="button" class="secondary" disabled>Clear scope</button></div>
-    <div class="scope-published"><div><strong>Use published sales instead</strong><p class="muted">Use this when the source workbook has not changed.</p></div>
+    <div class="scope-published"><div><strong>Use published sales instead</strong><p class="muted">Use published sales to change the assignment, or refresh opportunities without changing it.</p></div>
       <div class="scope-year"><label for="territory-year">Published sales year</label><select id="territory-year"><option value="">Choose a year</option></select></div>
-      <button id="territory-analyze" class="secondary" type="button" disabled>Analyze published sales</button></div>
+      <button id="territory-analyze" class="secondary" type="button" disabled>Analyze published sales</button>
+      <button id="opportunity-refresh" class="secondary" type="button" disabled>Analyze opportunity refresh</button></div>
   </details>
   <section class="workspace-step workspace-actions" aria-labelledby="analyze-step">
     <div class="workspace-step-heading"><span class="step-number">03</span><div><h3 id="analyze-step">Analyze and publish</h3><p>Review the changes and distribution impact before you publish.</p></div></div>
@@ -68,7 +69,7 @@
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,linkWithPopup} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {analyzeDaily,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261206-published-supervisor";
+import {analyzeDaily,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261207-opportunity-scope";
 import {adminGoogle,googleAdminError} from "./admin-google.js?v=20261206";
 import {safeReturn, adminLogout, protectBackNavigation} from "./admin-session.js?v=6";
 import {premiumConfirm} from "../premium-dialog.js?v=1";
@@ -164,11 +165,12 @@ function controls(){const a=authorized();
  const scope=scopePicker.state();
  scopePicker.setBusy(busy);
  $("territory-analyze").disabled=busy||!a||!scope.ready||!scope.year;
+ $("opportunity-refresh").disabled=busy||!a||!scope.sup||!scope.year;
  $("signIn").disabled=busy;
  $("file").disabled=busy;
  $("workbook-clear").disabled=busy;
  $("preview").disabled=busy||!a||!$("file").files.length||(uploadMode==="daily"&&scope.any&&!scope.ready);
- $("publish").textContent=plan?.fromPublished?"Publish supervisor assignment":uploadMode==="daily"?"Publish daily update":"Publish to staging";
+ $("publish").textContent=plan?.fromPublished?(plan.daily?.migration?"Publish supervisor assignment":"Publish comparison refresh"):uploadMode==="daily"?"Publish daily update":"Publish to staging";
  $("publish").disabled=busy||!a||!plan||(uploadMode==="daily"?!plan.daily?.writes:!plan.changes.length);
  $("logout").disabled=busy;
 }
@@ -224,7 +226,8 @@ $("open-upload").addEventListener("click",()=>showUpload("master"));
 $("open-daily").addEventListener("click",()=>showUpload("daily"));
 function showDaily(d){
  $("daily-summary").hidden=false;
- const scope=$("territory-preview");scope.hidden=!d.migration;
+ const scope=$("territory-preview");scope.hidden=!d.migration&&!d.refreshUid;
+ if(d.refreshUid){const target=d.users.find(u=>u.u.uid===d.refreshUid);scope.textContent="Comparison refresh for "+target.u.name+" only · Existing supervisor sales and access stay unchanged."; }
  if(d.migration){const u=d.users.find(u=>u.u.uid===d.migration.after.uid),teamMode=d.migration.mode==="teams",prefix="territory:v1:"+(teamMode?"team:":"rep:");const labels=d.migration.after.teams.filter(s=>s.startsWith(prefix)).map(s=>JSON.parse(s.slice(prefix.length))).map(x=>teamMode?x:x[1]);scope.textContent="Supervisor: "+d.migration.after.name+" · "+fmt(u.ownCount)+" matching transactions · "+(teamMode?"Teams: ":"Representatives: ")+labels.join(", ");}
  $("daily-metrics").replaceChildren();
  for(const [label,val] of [["Employee accounts",d.users.length],["Active accounts",d.active],["Changed user chunks",d.userChunks],["Estimated total writes",d.writes],["Changed master chunks",d.masterChunks],["Changed manifests",d.changedUsers],["Verification reads (est.)",d.reads],["Changed payload KiB",Math.ceil(d.bytes/1024)]]){
@@ -247,17 +250,19 @@ function onWorkbookChanged(){
 }
 $("file").addEventListener("change",onWorkbookChanged);
 $("workbook-clear").addEventListener("click",()=>{$("file").value="";onWorkbookChanged();});
-$("territory-analyze").addEventListener("click",async()=>{
+async function analyzeExisting(refreshOnly=false){
  if(busy||uploadMode!=="daily")return;
  clearPlan();busy=true;controls();
  try{
-  const territoryChange=territoryInput(),year=$("territory-year").value;
+  const territoryChange=refreshOnly?{supervisorId:scopePicker.state().sup,refreshOnly:true}:territoryInput(),year=$("territory-year").value;
   const p=await analyzePublishedSupervisor({db,year,territoryChange,assertAdmin,status});
-  if(p.daily.alreadyAssigned){status("This supervisor already has the selected assignment. No changes needed.");return;}
+  if(!p.daily.writes){status("Published data is already synchronized. No changes needed.");return;}
   plan=p;render(p);showDaily(p.daily);
-  status("Published sales verified. Nothing has been changed. Review the scope and publish to apply it.");
+  status(refreshOnly?"Comparison refresh analyzed. The supervisor scope and master data will not change. Review and publish when ready.":"Published sales verified. Nothing has been changed. Review the scope and publish to apply it.");
  }catch(e){clearPlan();status("Analysis failed: "+e.message,true);}finally{busy=false;controls();}
-});
+}
+$("territory-analyze").onclick=()=>analyzeExisting();
+$("opportunity-refresh").onclick=()=>analyzeExisting(true);
 $("preview").addEventListener("click",async()=>{
  clearPlan();busy=true;controls();
  try{
@@ -296,6 +301,8 @@ $("publish").addEventListener("click",async()=>{
   const removed=p.changes.filter(c=>c.kind==="Removed").length;
   if(!p.fromPublished&&!await premiumConfirm(`Publish the complete ${p.year} workbook and update ${d.users.length} employee datasets? Estimated writes: ${fmt(d.writes)}. Removed master days: ${removed}. Verify remaining Firebase quota. No account is activated.`,{title:"Publish daily sales",accept:"Publish"}))return;
   if(busy||plan!==p)return;
+  if(p.fromPublished&&!d.migration&&!await premiumConfirm(`Refresh published comparisons for ${p.year}? Estimated writes: ${fmt(d.writes)}. Source data and access approvals stay unchanged.`,{title:"Refresh opportunity comparisons",accept:"Publish refresh"}))return;
+  if(busy||plan!==p)return;
   if(d.migration&&!await premiumConfirm("Restrict "+d.migration.after.name+" to the "+(d.migration.mode==="teams"?"selected teams":"selected representatives")+"? Other sales will no longer be included in this supervisor dashboard.",{title:"Confirm supervisor scope",accept:p.fromPublished?"Publish assignment":"Apply assignment"}))return;
   if(busy||plan!==p)return;
   if(removed&&!await premiumConfirm(`WARNING: ${removed} previously published dates are absent from this workbook. Confirm that removing those dates is intentional.`,{title:"Confirm removed dates",tone:"danger",accept:"Remove dates"}))return;
@@ -305,7 +312,7 @@ $("publish").addEventListener("click",async()=>{
    const result=await publishDaily({db,plan:d,assertAdmin,status});
    $("territory-supervisor").value=$("territory-reps").value="";
    clearPlan();
-   status(`${p.fromPublished?"SUPERVISOR ASSIGNMENT PUBLISHED":"DAILY RELEASE PUBLISHED"}\nYear: ${p.year}\nTransactions: ${fmt(p.rows)}\nAccounts: ${d.users.length}\nVerified changed chunks: ${fmt(result.verified)}\nEstimated writes: ${fmt(result.writes)}\nExisting access approvals remain unchanged. Old unreferenced chunks are retained pending cleanup.`);
+   status(`${p.fromPublished?(d.migration?"SUPERVISOR ASSIGNMENT PUBLISHED":"COMPARISON REFRESH PUBLISHED"):"DAILY RELEASE PUBLISHED"}\nYear: ${p.year}\nTransactions: ${fmt(p.rows)}\nAccounts: ${d.users.length}\nVerified changed chunks: ${fmt(result.verified)}\nEstimated writes: ${fmt(result.writes)}\nExisting access approvals remain unchanged. Old unreferenced chunks are retained pending cleanup.`);
   }catch(e){plan=null;status(`Daily release stopped: ${e.message}\nAnalyze again before retrying. A failed final commit may require checking the release status. Unreferenced chunks may remain.`,true)}
   finally{publishing=false;busy=false;controls()}
   return;

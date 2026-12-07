@@ -112,7 +112,7 @@ const previous=S.sum(S.subset(rows,previousFrom,previousTo,comparisonFilters).fi
 },previousFrom)>previousTo;$(`comparison`).className=``;if(!coverage){$(`comparison`).textContent=`Comparison unavailable for these dates.`}else if(previous<=0){$(`comparison`).textContent=`Change vs. ${annual?`same period last year`:`previous period`}: ${fmt(m.net-previous)}`}else{const change=(m.net-previous)/previous*100;$(`comparison`).textContent=`${change>=0?`+`:``}${fmt(change)}% vs. ${annual?`same period last year`:`previous period`}`;$(`comparison`).className=change>=0?`positive`:`negative`}$(`comparisonRange`).textContent=`${dateLabel(previousFrom)} — ${dateLabel(previousTo)}`;renderFilters();renderCharts(current);renderTargets();renderTable(current);bonusView?.render(current)}
 try{
 if(typeof Chart===`undefined`)throw Error(`Unable to load page components. Check your connection and try again.`);
-const {loadPreview}=await import(`./source.js?v=1`);
+const {loadPreview}=await import(`./source.js?v=20261207-opportunity-scope`);
 const preview=await loadPreview(pageRole,p=>{if(p.phase===`account`){$(`loaderRepName`).textContent=p.name;$(`loadText`).textContent=`Preparing Firebase preview`;}else $(`loadText`).textContent=`Verifying staged sales: ${p.done}/${p.total} days`;});
 user=preview.user;const accounts=preview.accounts,active=preview.active;
 latest=active.latest;selectedYear=active.year;const datasets=[active];years.set(selectedYear,{earliest:active.earliest,end:latest});
@@ -136,7 +136,7 @@ comparisonMode.onchange=()=>render();
 comparisonLabel.append(comparisonMode);
 $(`comparisonRange`).after(comparisonLabel);
 
-$(`repName`).textContent=businessUnit||countryManager?user.name:supervisor?`${user.name} · ${user.team}`:`Welcome ${user.name}`;$(`updated`).textContent=`Firebase preview · Latest sales date: ${dateLabel(latest)}${unavailableYears.length?` · Archive unavailable: ${unavailableYears.join(`, `)}`:``}`;
+$(`repName`).textContent=businessUnit||countryManager?user.name:supervisor?`${user.name} · ${user.team.startsWith("__territory_")?(user.teams.some(t=>t.startsWith("territory:v1:team:"))?`Multi-team Supervisor`:`Territory Supervisor`):user.team}`:`Welcome ${user.name}`;$(`updated`).textContent=`Firebase preview · Latest sales date: ${dateLabel(latest)}${unavailableYears.length?` · Archive unavailable: ${unavailableYears.join(`, `)}`:``}`;
 
 Chart.defaults.font.family=`Almarai, Cairo, Arial, sans-serif`;Chart.defaults.color=`#526c7b`;Chart.defaults.font.size=14;
 document.querySelectorAll(`[data-period]`).forEach(b=>b.onclick=()=>setPeriod(b.dataset.period));for(const id of [`from`,`to`])$(id).onchange=()=>{period=`custom`;const year=$(`from`).value.slice(0,4);if(years.has(year)){selectedYear=year;yearPicker.value=year}document.querySelectorAll(`[data-period]`).forEach(b=>b.classList.toggle(`active`,b.dataset.period===period));render()};$(`clear`).onclick=()=>{for(const key of Object.keys(filters))filters[key].clear();render()};const productLevels=$(`productLevel`).querySelectorAll(`button`);
@@ -163,7 +163,7 @@ if(leadership){
  heading.append(trendMetric);
  trendMetric.onchange=()=>renderTrend(current);
 }
-const opportunityProfileContext=window.SalesOpportunities.init({rows:comparisonRows,ownRows:customerViewRows,latest,years,chronicComparison});
+const opportunityProfileContext=window.SalesOpportunities.init({rows:comparisonRows,ownRows:customerViewRows,latest,years,chronicComparison,comparisonReady:!supervisor||!user.team.startsWith("__territory_")?null:new Set(datasets.filter(x=>x.opportunityComparison===1).map(x=>x.year))});
 window.CustomerProfiles.init({
  rows:comparisonRows, ownRows:customerViewRows, latest, years, chronicComparison, bonusView:leadership?BonusView:null, missingOnly:businessUnit||countryManager,
  getContext(target) {

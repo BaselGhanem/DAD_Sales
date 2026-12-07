@@ -3,6 +3,7 @@ import {accessScope,scopeKey,matchesAccessScope,employeeReady,allowedYears} from
 
 import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=territory-1";
 import {accountByLabel,makeTerritoryTeams,makeMultiTeamScope,territorySales,territoryTeamPrefix} from "./territory-scope.js?v=2";
+import {comparisonVersion,isChronicTeam,projectSalesDay} from "./opportunity-projection.mjs?v=1";
 const COLS=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
 const ROLES=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
 const encoder=new TextEncoder(),CHUNK=300000;
@@ -12,12 +13,13 @@ const profile=(db,uid)=>doc(db,"users",uid);
 const manifest=(db,uid,y)=>doc(db,"userData",uid,"years",y);
 const masterPart=(db,y,d,h,i)=>doc(db,"masterData","staging-"+y,"chunks",d+"_"+h+"_"+i);
 const userPart=(db,uid,y,d,h,i)=>doc(db,"userData",uid,"years",y,"chunks",d+"_"+h+"_"+i);
+const oppVersion=m=>m?.opportunityComparison??0;
 const rev=s=>s.exists()?s.data().revision:null;
 const fail=m=>{throw Error(m)};
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("");
 const gzip=async b=>new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
 const fmt=n=>n.toLocaleString("en-US");
-const chronic=r=>/^cardio [1-4]$/.test(r[4].toLowerCase().replace(/\s+/g," "));
+const chronic=r=>isChronicTeam(r[4]);
 const own=(u,r)=>u.role==="country-manager"||(["chronic","anti-infective"].includes(u.role)?u.teams.includes(r[4]):u.role==="supervisor"?!!u.team&&r[4]===u.team:r[0]===u.name);
 function validate(s){
  if(!s.exists())fail("Profile removed.");
@@ -83,22 +85,28 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
  const daily=[...parsed.map.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([date,rows])=>({date,rows:rows.slice().sort().map(v=>JSON.parse(v))}));
  const all=daily.flatMap(d=>d.rows);
  if(all.length!==p.rows||!daily.length)fail("Workbook row count mismatch.");
- let migration=null;
+ let migration=null,refreshUid=null;
  if(territoryChange){
   const before=accountByLabel(profiles,"supervisor",territoryChange.supervisorId);
   const approved=allowedYears(before);
-  if(approved.some(year=>year!==y))fail("This supervisor has another approved year. Use a coordinated multi-year scope change.");
-  if(before.active&&!approved.includes(y))fail("Use the workbook for a year already approved for this supervisor.");
+  if(!territoryChange.refreshOnly&&approved.some(year=>year!==y))fail("This supervisor has another approved year. Use a coordinated multi-year scope change.");
+  if(!territoryChange.refreshOnly&&before.active&&!approved.includes(y))fail("Use the workbook for a year already approved for this supervisor.");
+  if(territoryChange.refreshOnly){
+   if(!territorySales(before,profiles))fail("Choose an existing territory or multi-team supervisor.");
+   if(before.active&&!approved.includes(y))fail("Select a published year already approved for this supervisor.");
+   refreshUid=before.uid;
+  }
   const teamMode=territoryChange.mode==="teams";
   if(territoryChange.mode&&!["reps","teams"].includes(territoryChange.mode))fail("Invalid supervisor scope type.");
-  const teams=teamMode?makeMultiTeamScope(territoryChange.teamNames,new Set(all.map(r=>r[4]))):makeTerritoryTeams(profiles,territoryChange.repIds,territoryChange.areas);
+  const teams=territoryChange.refreshOnly?before.teams:teamMode?makeMultiTeamScope(territoryChange.teamNames,new Set(all.map(r=>r[4]))):makeTerritoryTeams(profiles,territoryChange.repIds,territoryChange.areas);
   if(JSON.stringify(teams)!==JSON.stringify(before.teams)){
    const team=before.team.startsWith(territoryTeamPrefix)?before.team:territoryTeamPrefix+crypto.randomUUID();
    const after={...before,team,teams,scopeVersion:before.scopeVersion+1};
    accessScope(after);migration={before,after,mode:teamMode?"teams":"reps"};
   }
  }
- if(p.publishedRelease&&!migration)return {writes:0,alreadyAssigned:true};
+
+ if(p.publishedRelease&&!migration&&!refreshUid)return {writes:0,alreadyAssigned:true};
  const hierarchyIndex=buildHierarchyIndex(profiles.map(u=>migration?.before.uid===u.uid?migration.after:u));
  const sourceRevision=p.changes.length?crypto.randomUUID():p.base;
  if(!sourceRevision)fail("Master revision missing.");
@@ -109,6 +117,7 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
  for(let k=0;k<profiles.length;k++){
   assertAdmin();
   const before=profiles[k],u=migration?.before.uid===before.uid?migration.after:before,oldSnap=previous[k],old=oldSnap.exists()?oldSnap.data():null;
+  if(refreshUid&&refreshUid!==u.uid){users.push({u,key:guard(before),oldRevision:rev(oldSnap),changed:false});continue;}
   if(old&&(old.schema!==1||old.year!==y||JSON.stringify(old.columns)!==JSON.stringify(["scopeFlag",...COLS])||old.testOnly===true))fail("Unexpected user manifest: "+u.id);
   if(u.active&&allowedYears(u).includes(y)&&(!old||!matchesAccessScope(old,before)))fail("Active account scope changed or missing: "+u.id+". Resolve before publishing.");
   if(u.active&&!allowedYears(u).includes(y))activeUnapproved++;
@@ -117,15 +126,8 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
   const owned=all.filter(owns),areas=new Set(owned.map(r=>r[3])),restrict=u.role==="chronic"||(u.role==="rep"&&owned.some(chronic));
   const days={};let ownCount=0,compareCount=0,changedChunks=0;
   for(const d of daily){
-   const projected=[];
-   for(const r of d.rows){
-    const a=owns(r),b=scoped?a:(u.role==="country-manager"||areas.has(r[3]))&&(!restrict||chronic(r));
-    if(!a&&!b)continue;
-    if(a)ownCount++;
-    if(b)compareCount++;
-    const row=r.slice();if(u.role==="rep")row[11]=null;
-    projected.push([Number(a)+2*Number(b),...row]);
-   }
+   const {projected,ownCount:ownDay,compareCount:comparisonDay}=projectSalesDay(d.rows,{owns,areas,companyWide:u.role==="country-manager",chronicOnly:restrict,anonymousComparison:!!scoped,hideBonus:u.role==="rep"});
+   ownCount+=ownDay;compareCount+=comparisonDay;
    if(!projected.length)continue;
    const raw=encoder.encode(JSON.stringify(projected)),h=await hash(raw),prior=old?.days?.[d.date];
    if(prior?.hash===h&&validEntry(prior)&&prior.rows===projected.length){days[d.date]=prior;continue}
@@ -138,9 +140,10 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
   const removed=Object.keys(old?.days||{}).filter(d=>!Object.hasOwn(days,d)).length;
   removedDays+=removed;userChunks+=changedChunks;ownRows+=ownCount;comparisonRows+=compareCount;
   const hierarchy=hierarchyFor(u,hierarchyIndex);
-  const changed=!old||!sameHierarchy(old.hierarchy,hierarchy)||old.sourceRevision!==sourceRevision||!matchesAccessScope(old,u)||!sameDays(old.days,days)||old.ownRows!==ownCount||old.comparisonRows!==compareCount||old.earliest!==daily[0].date||old.latest!==daily.at(-1).date;
+  const opportunityComparison=scoped?comparisonVersion:0;
+  const changed=!old||(oppVersion(old)!==opportunityComparison)||!sameHierarchy(old.hierarchy,hierarchy)||old.sourceRevision!==sourceRevision||!matchesAccessScope(old,u)||!sameDays(old.days,days)||old.ownRows!==ownCount||old.comparisonRows!==compareCount||old.earliest!==daily[0].date||old.latest!==daily.at(-1).date;
   if(migration?.after.uid===u.uid&&!ownCount)fail("No workbook rows match the territory supervisor assignment. Nothing was published.");
-  users.push({u,hierarchy,key:guard(before),oldRevision:rev(oldSnap),changed,days,ownCount,compareCount,changedChunks,removed});
+  users.push({u,hierarchy,opportunityComparison,key:guard(before),oldRevision:rev(oldSnap),changed,days,ownCount,compareCount,changedChunks,removed});
   status("Preparing permission-scoped datasets: "+(k+1)+"/"+profiles.length);
  }
  const changedUsers=users.filter(x=>x.changed).length;
@@ -149,7 +152,7 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
  const reads=parts.length+profiles.length*4+6;
  const byteEstimate=encoder.encode(JSON.stringify({days:p.days,users:users.filter(x=>x.changed).map(x=>({days:x.days,scope:accessScope(x.u)}))})).length;
  if(byteEstimate>4500000)fail("Manifest transaction too large. Use quota-aware maintenance.");
- return {year:y,masterPlan:p,sourceRevision,migration,oldRelease:rev(rs),users,parts,writes,reads,changedUsers,userChunks,masterChunks:parts.length-userChunks,needsRelease,ownRows,comparisonRows,removedDays,activeUnapproved,active:profiles.filter(x=>x.active).length,bytes:parts.reduce((a,c)=>a+c.part.length,0)};
+ return {year:y,refreshUid,masterPlan:p,sourceRevision,migration,oldRelease:rev(rs),users,parts,writes,reads,changedUsers,userChunks,masterChunks:parts.length-userChunks,needsRelease,ownRows,comparisonRows,removedDays,activeUnapproved,active:profiles.filter(x=>x.active).length,bytes:parts.reduce((a,c)=>a+c.part.length,0)};
 }
 export async function publishDaily({db,plan:p,assertAdmin,status}){
  assertAdmin();
@@ -198,7 +201,7 @@ export async function publishDaily({db,plan:p,assertAdmin,status}){
   }
   if(m.changes.length)tx.set(master(db,y),{schema:1,columns:COLS,revision:p.sourceRevision,year:y,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:m.sourceBytes,publishedAt:serverTimestamp()});
   const dates=Object.keys(m.days).sort();
-  for(const x of p.users)if(x.changed)tx.set(manifest(db,x.u.uid,y),{schema:1,columns:["scopeFlag",...COLS],year:y,revision,sourceRevision:p.sourceRevision,scope:scopeKey(x.u),accessScope:accessScope(x.u),hierarchy:x.hierarchy,days:x.days,earliest:dates[0],latest:dates.at(-1),ownRows:x.ownCount,comparisonRows:x.compareCount,publishedAt:serverTimestamp()});
+  for(const x of p.users)if(x.changed)tx.set(manifest(db,x.u.uid,y),{schema:1,columns:["scopeFlag",...COLS],year:y,revision,sourceRevision:p.sourceRevision,scope:scopeKey(x.u),accessScope:accessScope(x.u),hierarchy:x.hierarchy,days:x.days,earliest:dates[0],latest:dates.at(-1),ownRows:x.ownCount,comparisonRows:x.compareCount,...(x.opportunityComparison?{opportunityComparison:x.opportunityComparison}:{}),publishedAt:serverTimestamp()});
   if(p.needsRelease)tx.set(release(db,y),{schema:1,year:y,revision,sourceRevision:p.sourceRevision,accounts:p.users.length,changedChunks:p.userChunks,masterChangedChunks:p.masterChunks,estimatedWrites:p.writes,publishedAt:serverTimestamp()});
  });
  return {writes:p.writes,verified:done};

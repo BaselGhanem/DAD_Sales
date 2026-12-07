@@ -2,7 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-
 import {getAuth,setPersistence,browserSessionPersistence,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getFirestore,collection,getDocsFromServer} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {ADMIN_APP_NAME,ADMIN_UID,protectBackNavigation,adminLogout,toCenter} from "../firebase-admin/admin-session.js?v=5";
-import {listSalesYears,syncSalesYear} from "../firebase-admin/sales-sync.js?v=2";
+import {listSalesYears,syncSalesYear} from "../firebase-admin/sales-sync.js?v=20261207-opportunity-scope";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const app=initializeApp(config,ADMIN_APP_NAME),auth=getAuth(app),db=getFirestore(app);
 const routes=Object.freeze({rep:"representative.html",supervisor:"supervisor.html",chronic:"business-unit-chronic.html","anti-infective":"business-unit-anti-infective.html","country-manager":"country-manager.html"});

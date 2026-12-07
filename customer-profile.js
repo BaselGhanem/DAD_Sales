@@ -1,5 +1,6 @@
 (() => {
 const $=id=>document.getElementById(id),S=Sales,fmt=n=>new Intl.NumberFormat(`en-US`,{maximumFractionDigits:0}).format(n),esc=s=>String(s??``).replace(/[&<>"']/g,c=>({[`&`]:`&amp;`,[`<`]:`&lt;`,[`>`]:`&gt;`,[`"`]:`&quot;`,[`'`]:`&#39;`})[c]);
+const compare=(scope,row)=>scope.matchesComparison?scope.matchesComparison(row):scope.matchesArea(row);
 function calculate(company,ownRows,customer,from,to,context){
  const portfolio=new Set(),selectedItems=new Set(),clientOwn=[];
  for(const row of ownRows){
@@ -12,7 +13,7 @@ function calculate(company,ownRows,customer,from,to,context){
  const inPeriod=row=>row.date>=from&&row.date<=to&&(!context.months.size||context.months.has(row.month));
  const own=clientOwn.filter(inPeriod);
  const exclusions=context.otherExclusion||portfolio;
- const companySales=company.filter(row=>row.customer===customer&&context.matchesArea(row)&&inPeriod(row));
+ const companySales=company.filter(row=>row.customer===customer&&compare(context,row)&&inPeriod(row));
  const other=companySales.filter(row=>!exclusions.has(row.item));
  const otherValue=S.sum(other);
  const firstSelectedMonth=[...context.months].filter(month=>month>=from.slice(0,7)&&month<=to.slice(0,7)).sort()[0];
@@ -100,7 +101,7 @@ window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=
   const items=new Set(ownRows.filter(row=>scope.matchesPortfolio(row)&&scope.matchesItem(row)).map(row=>row.item));
   const firstMonth=[...scope.months].filter(month=>month>=from.slice(0,7)&&month<=to.slice(0,7)).sort()[0];
   const historyEnd=firstMonth&&firstMonth>from.slice(0,7)?`${firstMonth}-01`:from;
-  const relevant=rows.filter(row=>row.customer===customer&&items.has(row.item)&&scope.matchesArea(row));
+  const relevant=rows.filter(row=>row.customer===customer&&items.has(row.item)&&compare(scope,row));
   const current=new Map(S.aggregate(relevant.filter(row=>row.date>=from&&row.date<=to&&(!scope.months.size||scope.months.has(row.month))),`item`,`units`));
   const history=new Map(S.aggregate(relevant.filter(row=>row.date<historyEnd),`item`,`units`));
   return [...items].filter(item=>(current.get(item)||0)<=0&&(history.get(item)||0)<=0).sort((a,b)=>a.localeCompare(b)).map(item=>({item}));
@@ -117,7 +118,7 @@ window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=
    const followUp=scope.mode===`priorities`;
    const items=followUp?new Set(scope.items):scope.items;
    const transactions=rows.filter(row=>row.customer===customer&&row.date>=from.value&&row.date<=to.value&&
-    inheritedContext.matchesArea(row)&&(!inheritedContext.months.size||inheritedContext.months.has(row.month))&&
+    compare(inheritedContext,row)&&(!inheritedContext.months.size||inheritedContext.months.has(row.month))&&
     (followUp?items.has(row.item):!items.has(row.item)));
    bonusView.renderCustomerDetails(bonusDetailPanel,scope,transactions,tableMetrics);
   }
@@ -201,11 +202,11 @@ window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=
   if(!target)return;
   const id=target.dataset.profileCustomer,inherited=getContext(target);
   if(!inherited)return;
-  const matches=rows.filter(row=>row.customer===id&&inherited.matchesArea(row));
+  const matches=rows.filter(row=>row.customer===id&&compare(inherited,row));
   const client=matches.find(row=>row.date>=inherited.from&&row.date<=inherited.to)||matches[0];
   if(!client)return;
   inheritedContext=inherited;
-  context=missingOnly?unrestricted:inherited;
+  context=missingOnly&&!inherited.matchesComparison?unrestricted:inherited;
   opener=target;
   customer=id;
   $(`profileName`).textContent=client.customerName;
