@@ -1,0 +1,21 @@
+
+/* One floating date selector shared by the three dashboard views. */
+#salesView .presets:has([data-period="month"]),#opportunities .presets:has(#oppMonth){display:none}
+#dashboard{--fab-fit:env(safe-area-inset-bottom,0px);padding-bottom:56px}
+.sales-period-fab{display:flex;align-items:center;gap:4px;position:fixed;z-index:14;right:max(16px,calc((100vw - 1440px) / 2 + 15px));bottom:calc(15px + var(--fab-fit));padding:4px 5px;border:1px solid #d9e8ee;border-radius:999px;background:#f9fdfff2;box-shadow:0 8px 26px #12365221;backdrop-filter:blur(9px)}
+.sales-period-fab button{isolation:isolate;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:3px;width:57px;height:36px;padding:2px 5px;border:1px solid transparent;border-radius:999px;overflow:hidden;background:transparent;color:#3a6172;font:800 11px/1 Segoe UI,Almarai,Arial,sans-serif;letter-spacing:.035em;cursor:pointer;transition:color .2s ease,background .2s ease,transform .2s ease}
+.sales-period-fab button:hover{background:#e7f5f4}
+.sales-period-fab button:active{transform:scale(.94)}
+.sales-period-fab button:focus-visible{outline:2px solid #099999;outline-offset:2px}
+.sales-period-fab button[aria-pressed="true"]{color:#fff;border-color:#0c786f;background:linear-gradient(137deg,#135f65,#087e73);box-shadow:inset 0 1px 0 #ffffff45;animation:fab-press .32s cubic-bezier(.2,.9,.25,1.25) both}
+.sales-period-fab button svg{display:none;width:11px;height:11px;flex:none}
+.sales-period-fab button[aria-pressed="true"] svg{display:block;animation:fab-check .36s .03s ease-out both}
+@keyframes fab-press{0%{transform:scale(.91)}65%{transform:scale(1.035)}100%{transform:scale(1)}}
+@keyframes fab-check{from{opacity:0;transform:translateX(-4px) scale(.65)}to{opacity:1;transform:translateX(0) scale(1)}}
+body:has(dialog[open]) .sales-period-fab,body:has(#dashboard details.filter[open]) .sales-period-fab{display:none}
+@media(max-width:680px){
+ .sales-period-fab{right:11px;bottom:calc(65px + var(--fab-fit));gap:3px;padding:3px 4px}
+ .sales-period-fab button{width:54px;height:42px}
+ body:has(#dashboard input:focus) .sales-period-fab,body:has(#dashboard select:focus) .sales-period-fab{display:none}
+}
+@media(prefers-reduced-motion:reduce){.sales-period-fab button,.sales-period-fab button svg{animation:none!important;transition:none!important}}

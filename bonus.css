@@ -31,3 +31,18 @@
   color: #14575b;
   font-size: .8rem;
 }
+
+/* Sort directly at column headings and keep mobile sorting reachable. */
+#salesView .bonus-sortable .bonus-sort{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:5px 6px;border:0;border-radius:8px;line-height:1.35;font-size:inherit;font-weight:750;background:transparent;color:#234e61;text-align:left;box-shadow:none}
+#salesView .bonus-sort svg{flex:0 0 16px;width:16px;height:19px;border-radius:5px;background:#e7f1f3;color:#637e88}
+#salesView .bonus-sortable .bonus-sort:hover{background:#e6f5f2;color:#096358}
+#salesView .bonus-sortable th[aria-sort] .bonus-sort{color:#096358}
+#salesView .bonus-sortable th[aria-sort] svg{background:#ccefe7;color:#096358}
+#salesView .bonus-sortable th[aria-sort="ascending"] .sort-down,#salesView .bonus-sortable th[aria-sort="descending"] .sort-up{opacity:.27}
+#salesView .bonus-needs-item>strong{font-size:13px!important;letter-spacing:0;line-height:1.5;color:#54717f}
+@media(max-width:680px){
+ #salesView .bonus-sortable thead{display:block;margin-bottom:8px}
+ #salesView .bonus-sortable thead tr{display:flex;flex-wrap:wrap;gap:5px;padding:0;border:0;background:none;box-shadow:none}
+ #salesView .bonus-sortable thead th{display:block;padding:0;background:none;border:0}
+ #salesView .bonus-sortable .bonus-sort{border:1px solid #dce8ec;background:#f6fafb;min-height:34px}
+}

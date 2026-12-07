@@ -6,7 +6,7 @@ const filters=Object.fromEntries(Object.keys(dimensions).map(k=>[k,new Set()]));
 const reducedLoaderMotion=matchMedia(`(prefers-reduced-motion: reduce)`).matches;
 let rows=[],latest,selectedYear,period=`month`,page=1,charts={},targetRows=[],session,user,comparisonMode;
 const years=new Map();
-let archivesForRefresh=[],bonusView,trendMetric;
+let archivesForRefresh=[],bonusView;
 const unavailableYears=[];
 const esc=s=>String(s??``).replace(/[&<>"']/g,c=>({[`&`]:`&amp;`,[`<`]:`&lt;`,[`>`]:`&gt;`,[`"`]:`&quot;`,[`'`]:`&#39;`})[c]);
 function setPeriod(value){
@@ -32,7 +32,7 @@ const detail=document.createElement(`details`);detail.className=`filter`;detail.
 for(const [value,title] of options){const labelEl=document.createElement(`label`),input=document.createElement(`input`);input.type=`checkbox`;input.checked=filters[key].has(value);input.addEventListener(`change`,()=>{if(input.checked)filters[key].add(value);else filters[key].delete(value);render()});labelEl.append(input,document.createTextNode(title));labelEl.dataset.search=title.toLocaleLowerCase();labelEl.hidden=!labelEl.dataset.search.includes(search.value.toLocaleLowerCase());list.append(labelEl)}
 if(!options.length)list.textContent=`No options available.`;search.addEventListener(`input`,()=>{for(const labelEl of list.children)labelEl.hidden=!labelEl.dataset.search.includes(search.value.toLocaleLowerCase())});box.append(list);detail.append(box);host.append(detail)}
 const chips=$(`chips`);chips.replaceChildren();for(const [key,values] of Object.entries(filters))for(const value of values){const b=document.createElement(`button`);const title=key===`customer`?rows.find(r=>r.customer===value)?.customerName:value;b.textContent=`${dimensions[key]}: ${title} ×`;b.onclick=()=>{values.delete(value);render()};chips.append(b)}}
-function draw(id,type,labels,values,filterKey,rawLabels=labels,options={}){if(charts[id])charts[id].destroy();const horizontal=type===`bar`,mobile=matchMedia(`(max-width:680px)`).matches;if(horizontal)$(id).parentElement.style.height=`${Math.max(320,labels.length*(mobile?40:42)+55)}px`;charts[id]=new Chart($(id),{type,data:{labels,datasets:[{label:options.label??`Net sales`,formatValue:options.formatValue,formatDataLabel:options.formatDataLabel,data:values,borderColor:`#099999`,backgroundColor:horizontal?values.map((v,i)=>v<0?`#c97980`:[`#087f83`,`#099999`,`#28a8a5`,`#4ab8b0`][Math.min(i,3)]):context=>{const chart=context.chart,area=chart.chartArea;if(!area)return `#09999918`;const gradient=chart.ctx.createLinearGradient(0,area.top,0,area.bottom);gradient.addColorStop(0,`rgba(9,153,153,0.24)`);gradient.addColorStop(1,`rgba(9,153,153,0.015)`);return gradient},borderWidth:horizontal?0:2.5,borderRadius:horizontal?7:0,maxBarThickness:22,barPercentage:.65,categoryPercentage:.8,fill:!horizontal,cubicInterpolationMode:`monotone`,tension:.35,pointRadius:values.length>40?0:2,pointHoverRadius:5}]},options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:horizontal?16:65,right:horizontal?(options.formatDataLabel?120:90):18,left:horizontal?8:4,bottom:8}},indexAxis:horizontal?`y`:`x`,animation:matchMedia(`(prefers-reduced-motion: reduce)`).matches?false:{duration:650,easing:`easeOutQuart`},...(options.interaction?{interaction:options.interaction}:{}),plugins:{legend:{display:false},tooltip:options.tooltip??{rtl:false,titleFont:{size:mobile?14:16,weight:`700`},bodyFont:{size:mobile?13:15},padding:12,callbacks:{title:items=>rawLabels[items[0].dataIndex],label:ctx=>`Net sales: ${fmt(ctx.raw)}`}}},scales:{x:{beginAtZero:true,border:{display:false},grid:{display:!horizontal,color:`#edf2f3`},ticks:{color:`#70828e`,font:{family:`Almarai, Cairo, Arial`,size:mobile?12:14},padding:8,...(horizontal?{maxTicksLimit:7}:{autoSkip:false,minRotation:labels.length>12&&labels.some(label=>String(label).length>2)?65:0,maxRotation:labels.every(label=>String(label).length===2)?0:90,callback:function(value,index){const label=this.getLabelForValue(value);return mobile&&labels.length>18&&String(label).length===2?(index%2?[``,label]:[label,``]):label}})}},y:{beginAtZero:true,border:{display:false},grid:{display:!horizontal,color:`#edf2f3`},ticks:{color:`#526c7b`,font:{family:`Almarai, Cairo, Arial`,size:mobile?12:14},padding:8,callback:horizontal?function(v){const text=this.getLabelForValue(v);return text.length>28?`${text.slice(0,27)}…`:text}:undefined}}},onClick:(event,elements)=>{if(filterKey&&elements.length){const val=charts[id].$keys[elements[0].index];queueMicrotask(()=>{filters[filterKey]=new Set([val]);render()})}}}});charts[id].$keys=rawLabels}
+function draw(id,type,labels,values,filterKey,rawLabels=labels,options={}){if(charts[id])charts[id].destroy();const horizontal=type===`bar`,mobile=matchMedia(`(max-width:680px)`).matches;const rank=horizontal?SalesPresentation.rankedBars(id,labels,mobile):null;if(rank)$(id).parentElement.style.height=`${rank.height}px`;charts[id]=new Chart($(id),{type,data:{labels,datasets:[{label:options.label??`Net sales`,formatValue:options.formatValue,formatDataLabel:options.formatDataLabel,data:values,borderColor:`#099999`,backgroundColor:horizontal?values.map((v,i)=>v<0?`#c97980`:[`#087f83`,`#099999`,`#28a8a5`,`#4ab8b0`][Math.min(i,3)]):context=>{const chart=context.chart,area=chart.chartArea;if(!area)return `#09999918`;const gradient=chart.ctx.createLinearGradient(0,area.top,0,area.bottom);gradient.addColorStop(0,`rgba(9,153,153,0.24)`);gradient.addColorStop(1,`rgba(9,153,153,0.015)`);return gradient},borderWidth:horizontal?0:2.5,borderRadius:horizontal?7:0,maxBarThickness:22,barPercentage:.65,categoryPercentage:.8,fill:!horizontal,cubicInterpolationMode:`monotone`,tension:.35,pointRadius:values.length>40?0:2,pointHoverRadius:5}]},options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:horizontal?16:65,right:horizontal?(options.formatDataLabel?120:90):18,left:horizontal?8:4,bottom:8}},indexAxis:horizontal?`y`:`x`,animation:matchMedia(`(prefers-reduced-motion: reduce)`).matches?false:{duration:650,easing:`easeOutQuart`},...(options.interaction?{interaction:options.interaction}:{}),plugins:{legend:{display:false},tooltip:options.tooltip??{rtl:false,titleFont:{size:mobile?14:16,weight:`700`},bodyFont:{size:mobile?13:15},padding:12,callbacks:{title:items=>rawLabels[items[0].dataIndex],label:ctx=>`Net sales: ${fmt(ctx.raw)}`}}},scales:{x:{beginAtZero:true,border:{display:false},grid:{display:!horizontal,color:`#edf2f3`},ticks:{color:`#70828e`,font:{family:`Almarai, Cairo, Arial`,size:mobile?12:14},padding:8,...(horizontal?{maxTicksLimit:7}:{autoSkip:false,minRotation:labels.length>12&&labels.some(label=>String(label).length>2)?65:0,maxRotation:labels.every(label=>String(label).length===2)?0:90,callback:function(value,index){const label=this.getLabelForValue(value);return mobile&&labels.length>18&&String(label).length===2?(index%2?[``,label]:[label,``]):label}})}},y:{beginAtZero:true,border:{display:false},grid:{display:!horizontal,color:`#edf2f3`},ticks:{color:`#526c7b`,font:{family:`Almarai, Cairo, Arial`,size:mobile?12:14},padding:8,autoSkip:!horizontal,callback:horizontal?function(v){return rank.ticks[v]??this.getLabelForValue(v)}:undefined}}},onClick:(event,elements)=>{if(filterKey&&elements.length){const val=charts[id].$keys[elements[0].index];queueMicrotask(()=>{filters[filterKey]=new Set([val]);render()})}}}});charts[id].$keys=rawLabels}
 function renderTrend(data){
  const start=$(`from`).value,end=$(`to`).value;
  const daily=(Date.parse(end)-Date.parse(start))/86400000<=45;
@@ -49,36 +49,17 @@ function renderTrend(data){
   :`${value.slice(5,7)}-${value.slice(0,4)}`);
  const titles=dates.map(value=>daily?dateLabel(value):`${value.slice(5,7)}-${value.slice(0,4)}`);
  $(`trendMode`).textContent=daily?(singleMonth?`${start.slice(5,7)}-${start.slice(0,4)}`:`Daily`):`Monthly`;
- const metric=trendMetric?.value;
- if(!metric||metric===`sales`){
-  const totals=new Map(S.aggregate(data,key));
-  draw(`trend`,`line`,labels,dates.map(date=>totals.get(date)??0),undefined,titles);
-  PremiumTooltip.bind(charts.trend,{rows:data,key,keys:dates,titles,period:`${dateLabel(start)} — ${dateLabel(end)}`});
-  return;
- }
- const totals=new Map(S.bonusSummary(data,key).map(total=>[total.name,total]));
- const points=dates.map(date=>totals.get(date)??{bonus:0,units:0});
- const rate=metric===`rate`;
- const values=points.map(point=>rate?S.bonusRate(point.bonus,point.units):point.bonus);
- draw(`trend`,`line`,labels,values,undefined,titles,{
-  label:rate?`Bonus %`:`Bonus Units`,
-  formatValue:rate?BonusView.formatRate:undefined,
-  interaction:{mode:`nearest`,axis:`x`,intersect:false},
-  tooltip:{enabled:true,external:null,callbacks:{
-   title:items=>titles[items[0].dataIndex],
-   label:({dataIndex})=>{
-    const point=points[dataIndex];
-    return [`Bonus Units: ${BonusView.quantity(point.bonus)}`,`Net Units: ${fmt(point.units)}`,`Bonus %: ${BonusView.percent(point)}`];
-   }
-  }}
- });
+ const totals=new Map(S.aggregate(data,key));
+ draw(`trend`,`line`,labels,dates.map(date=>totals.get(date)??0),undefined,titles);
+ PremiumTooltip.bind(charts.trend,{rows:data,key,keys:dates,titles,period:`${dateLabel(start)} — ${dateLabel(end)}`});
 }
+
 function renderCharts(data){if(countryManager){const byUnit=S.aggregate(data,`businessUnit`);draw(`businessUnitPerformance`,`bar`,byUnit.map(r=>r[0]),byUnit.map(r=>r[1]),`businessUnit`);}if(businessUnit||countryManager){const byTeam=S.aggregate(data,`team`);$(`teamPerformance`).parentElement.style.height=`${Math.max(260,byTeam.length*42+45)}px`;draw(`teamPerformance`,`bar`,byTeam.map(r=>r[0]),byTeam.map(r=>r[1]),`team`);}if(leadership){const reps=S.aggregate(data,`rep`);$(`repPerformance`).parentElement.style.height=`${Math.max(260,reps.length*38+45)}px`;draw(`repPerformance`,`bar`,reps.map(r=>r[0]),reps.map(r=>r[1]),`rep`);}renderTrend(data);
 
 const total=S.sum(data);
 const share=new Intl.NumberFormat(`en-US`,{style:`percent`,maximumFractionDigits:1});
 const formatDataLabel=total>0?value=>`${fmt(value)} (${share.format(value/total)})`:undefined;
-const group=$(`productLevel`).querySelector(`[aria-pressed="true"]`).dataset.level;for(const [id,key] of [[`products`,group],[`areas`,`area`],[`clients`,`customer`]]){const aggregated=S.aggregate(data,key).slice(0,10);const keys=aggregated.map(x=>x[0]),labels=keys.map(k=>key===`customer`?rows.find(r=>r.customer===k)?.customerName||k:k);if(id===`areas`){$(`areas`).parentElement.style.height=`${Math.max(260,aggregated.length*40+40)}px`;}draw(id,`bar`,labels,aggregated.map(x=>x[1]),key,labels,{formatDataLabel:id===`clients`?undefined:formatDataLabel});charts[id].$keys=keys}
+const group=$(`productLevel`).querySelector(`[aria-pressed="true"]`).dataset.level;for(const [id,key] of [[`products`,group],[`areas`,`area`],[`clients`,`customer`]]){const aggregated=S.aggregate(data,key).slice(0,10);const keys=aggregated.map(x=>x[0]),labels=keys.map(k=>key===`customer`?rows.find(r=>r.customer===k)?.customerName||k:k);draw(id,`bar`,labels,aggregated.map(x=>x[1]),key,labels,{formatDataLabel:id===`clients`?undefined:formatDataLabel});charts[id].$keys=keys}
 const tooltipPeriod=`${dateLabel($(`from`).value)} — ${dateLabel($(`to`).value)}`;
 for(const [id,key] of [[`products`,group],[`areas`,`area`],[`clients`,`customer`],...(leadership?[[`repPerformance`,`rep`]]:[]),...(businessUnit||countryManager?[[`teamPerformance`,`team`]]:[]),...(countryManager?[[`businessUnitPerformance`,`businessUnit`]]:[])])PremiumTooltip.bind(charts[id],{rows:data,key,keys:charts[id].$keys,titles:charts[id].data.labels,period:tooltipPeriod});
 }
@@ -109,7 +90,7 @@ const previous=S.sum(S.subset(rows,previousFrom,previousTo,comparisonFilters).fi
 })),coverage=[...years.entries()].sort(([a],[b])=>a.localeCompare(b)).reduce((next,[year,{earliest,end}])=>{
  if(next>previousTo||end<next||next.slice(0,4)!==year||earliest>next)return next;
  return S.iso(Date.parse(end)+day);
-},previousFrom)>previousTo;$(`comparison`).className=``;if(!coverage){$(`comparison`).textContent=`Comparison unavailable for these dates.`}else if(previous<=0){$(`comparison`).textContent=`Change vs. ${annual?`same period last year`:`previous period`}: ${fmt(m.net-previous)}`}else{const change=(m.net-previous)/previous*100;$(`comparison`).textContent=`${change>=0?`+`:``}${fmt(change)}% vs. ${annual?`same period last year`:`previous period`}`;$(`comparison`).className=change>=0?`positive`:`negative`}$(`comparisonRange`).textContent=`${dateLabel(previousFrom)} — ${dateLabel(previousTo)}`;renderFilters();renderCharts(current);renderTargets();renderTable(current);bonusView?.render(current)}
+},previousFrom)>previousTo;$(`comparison`).className=``;if(!coverage){$(`comparison`).textContent=`Comparison unavailable for these dates.`}else if(previous<=0){$(`comparison`).textContent=`Change vs. ${annual?`same period last year`:`previous period`}: ${fmt(m.net-previous)}`}else{const change=(m.net-previous)/previous*100;$(`comparison`).textContent=`${change>=0?`+`:``}${fmt(change)}% vs. ${annual?`same period last year`:`previous period`}`;$(`comparison`).className=change>=0?`positive`:`negative`}$(`comparisonRange`).textContent=`${dateLabel(previousFrom)} — ${dateLabel(previousTo)}`;renderFilters();renderCharts(current);renderTargets();renderTable(current);bonusView?.render(current,{singleItem:filters.item.size===1})}
 try{
 if(typeof Chart===`undefined`)throw Error(`Unable to load page components. Check your connection and try again.`);
 const {loadEmployee,route,logout,monitorEmployee}=await import(`./source.js?v=20261207-opportunity-scope`);
@@ -160,17 +141,7 @@ const chronicComparison=pageRole===`chronic`||(pageRole===`rep`&&(active.rows.le
 const opportunityRows=datasets.flatMap(dataset=>dataset.opportunityRows.map(labelRow));
 const comparisonRows=chronicComparison?opportunityRows.filter(isChronicRow):opportunityRows;
 const customerViewRows=chronicComparison?rows.filter(isChronicRow):rows;
-if(leadership){
- bonusView=BonusView.init({includeValue:businessUnit});
- trendMetric=document.createElement(`select`);
- trendMetric.setAttribute(`aria-label`,`Trend metric`);
- for(const [value,label] of [[`sales`,`Net sales`],[`bonus`,`Bonus Units`],[`rate`,`Bonus %`]])trendMetric.add(new Option(label,value));
- const heading=$(`trendMode`).parentElement;
- heading.classList.add(`bonus-trend-heading`);
- heading.querySelector(`h2`).textContent=`Trend`;
- heading.append(trendMetric);
- trendMetric.onchange=()=>renderTrend(current);
-}
+if(leadership)bonusView=BonusView.init({includeValue:businessUnit});
 const opportunityProfileContext=window.SalesOpportunities.init({rows:comparisonRows,ownRows:customerViewRows,latest,years,chronicComparison,comparisonReady:!supervisor||!user.team.startsWith("__territory_")?null:new Set(datasets.filter(x=>x.opportunityComparison===1).map(x=>x.year)),showBonus:businessUnit});
 window.CustomerProfiles.init({
  rows:comparisonRows, ownRows:customerViewRows, latest, years, chronicComparison, bonusView:leadership?BonusView:null, tableMetrics:businessUnit, missingOnly:businessUnit||countryManager,

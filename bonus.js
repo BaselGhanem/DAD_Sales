@@ -39,10 +39,41 @@
    <td class="bonus-rate" data-label="Bonus %">${percent(total)}</td>${includeValue?`<td data-label="Net Sales">${quantity(total.value)}</td>`:``}`;
  }
 
- function table(label,includeValue){
-  return `<table aria-label="${label}"><thead><tr><th scope="col">${label}</th>
-   <th scope="col">Net Units</th><th scope="col">Bonus Units</th><th scope="col">Bonus %</th>${includeValue?`<th scope="col">Net Sales</th>`:``}
-   </tr></thead><tbody></tbody><tfoot></tfoot></table>`;
+ function table(label,includeValue,sortable=false){
+  const columns=[[`name`,label],[`units`,`Net Units`],[`bonus`,`Bonus Units`],[`rate`,`Bonus %`],...(includeValue?[[`value`,`Net Sales`]]:[])];
+  const arrows=`<svg viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="sort-up" d="m5 8 4-4 4 4"/><path class="sort-down" d="m5 12 4 4 4-4"/></svg>`;
+  return `<table aria-label="${label}"${sortable?` class="bonus-sortable"`:``}><thead><tr>${columns.map(([key,title])=>`<th scope="col">${sortable?`<button type="button" class="bonus-sort" data-sort-key="${key}"><span>${title}</span>${arrows}</button>`:title}</th>`).join(``)}</tr></thead><tbody></tbody><tfoot></tfoot></table>`;
+ }
+ function sortBonusRows(rows,key,direction){
+  const name=row=>String(row.label??row.name??``);
+  const metric=row=>key===`rate`?S.bonusRate(row.bonus,row.units):row[key];
+  return [...rows].sort((a,b)=>{
+   const alpha=name(a).localeCompare(name(b),undefined,{numeric:true});
+   if(key===`name`)return alpha*direction;
+   const av=metric(a),bv=metric(b);
+   if(!Number.isFinite(av)||!Number.isFinite(bv))return Number(!Number.isFinite(av))-Number(!Number.isFinite(bv))||alpha;
+   return (av-bv)*direction||alpha;
+  });
+ }
+ function connectSort(tableEl,state,onChange){
+  const buttons=tableEl.querySelectorAll(`thead [data-sort-key]`);
+  for(const button of buttons){
+   const key=button.dataset.sortKey;
+   button.onclick=()=>{
+    state.direction=state.key===key?-state.direction:key===`name`?1:-1;
+    state.key=key;
+    onChange();
+   };
+  }
+  return ()=>{
+   for(const button of buttons){
+    const active=button.dataset.sortKey===state.key;
+    const order=state.direction===1?`ascending`:`descending`;
+    const head=button.closest(`th`);
+    if(active)head.setAttribute(`aria-sort`,order);else head.removeAttribute(`aria-sort`);
+    button.setAttribute(`aria-label`,`Sort by ${button.querySelector(`span`).textContent}${active?`, ${order}`:``}`);
+   }
+  };
  }
 
  function createItemTable(includeValue){
@@ -50,19 +81,17 @@
   panel.className=`panel bonus-panel`;
   panel.innerHTML=`
    <div class="section-head"><h2>Bonus by item</h2></div>
-   <div class="bonus-controls">
-    <label>Sort by<select data-sort><option value="bonus">Bonus Units</option><option value="rate">Bonus %</option></select></label>
-   </div>
    <p class="bonus-empty" hidden>No transactions match your filters.</p>
    <div class="bonus-table"></div>
    <div class="pagination"><button type="button" data-prev>Previous</button><span></span><button type="button" data-next>Next</button></div>
-   <section class="bonus-detail" hidden><div class="section-head"><h3></h3><button type="button">Close</button></div><div class="bonus-table">${table(`Customer`,includeValue)}</div><div class="pagination"><button type="button" data-prev>Previous</button><span></span><button type="button" data-next>Next</button></div></section>`;
-  const sort=panel.querySelector(`[data-sort]`);
+   <section class="bonus-detail" hidden><div class="section-head"><h3></h3><button type="button">Close</button></div><div class="bonus-table">${table(`Customer`,includeValue,true)}</div><div class="pagination"><button type="button" data-prev>Previous</button><span></span><button type="button" data-next>Next</button></div></section>`;
   const host=panel.querySelector(`.bonus-table`);
   const paging=panel.querySelector(`.pagination`);
   const details=panel.querySelector(`.bonus-detail`);
   const size=15;
-  let source=[],totals=[],page=1,detailPage=1,opener,customers=[],itemTotal;
+  let source=[],totals=[],page=1,detailPage=1,opener,customers=[],itemTotal,mainSortUI;
+  const sort={key:`bonus`,direction:-1},detailSort={key:`bonus`,direction:-1};
+  const detailSortUI=connectSort(details.querySelector(`table`),detailSort,()=>showCustomers(1));
 
   function paginate(nav,index,length,render){
    const pages=Math.max(1,Math.ceil(length/size));
@@ -78,7 +107,8 @@
 
   function showCustomers(index){
    detailPage=index;
-   details.querySelector(`tbody`).innerHTML=customers.slice((index-1)*size,index*size)
+   detailSortUI();
+   details.querySelector(`tbody`).innerHTML=sortBonusRows(customers,detailSort.key,detailSort.direction).slice((index-1)*size,index*size)
     .map(customer=>`<tr><th scope="row">${escape(customer.label)}</th>${cells(customer,includeValue)}</tr>`).join(``);
    details.querySelector(`tfoot`).innerHTML=`<tr><th scope="row">Total</th>${cells(itemTotal,includeValue)}</tr>`;
    paginate(details.querySelector(`.pagination`),detailPage,customers.length,showCustomers);
@@ -96,8 +126,7 @@
    button.setAttribute(`aria-expanded`,`true`);
    const transactions=source.filter(row=>row.item===item.name);
    const names=new Map(transactions.map(row=>[row.customer,row.customerName]));
-   customers=summarize(transactions,`customer`,includeValue).map(customer=>({...customer,label:names.get(customer.name)}))
-    .sort((a,b)=>(b.bonus??-Infinity)-(a.bonus??-Infinity)||a.label.localeCompare(b.label));
+   customers=summarize(transactions,`customer`,includeValue).map(customer=>({...customer,label:names.get(customer.name)}));
    itemTotal=item;
    details.querySelector(`h3`).textContent=item.name;
    details.hidden=false;
@@ -108,24 +137,24 @@
   function showPage(index){
    closeDetails();
    page=index;
-   const visible=totals.slice((page-1)*size,page*size);
+   mainSortUI();
+   const visible=sortBonusRows(totals,sort.key,sort.direction).slice((page-1)*size,page*size);
    host.querySelector(`tbody`).innerHTML=visible.map(total=>`<tr><th scope="row"><button type="button" class="customer-link" aria-expanded="false">${escape(total.name)}</button></th>${cells(total,includeValue)}</tr>`).join(``);
-   host.querySelectorAll(`button`).forEach((button,i)=>button.onclick=()=>openItem(button,visible[i]));
+   host.querySelectorAll(`tbody button`).forEach((button,i)=>button.onclick=()=>openItem(button,visible[i]));
    paginate(paging,page,totals.length,showPage);
   }
 
   function render(data){
    source=data;
-   const metric=sort.value===`rate`?total=>S.bonusRate(total.bonus,total.units):total=>total.bonus;
-   totals=summarize(source,`item`,includeValue).sort((a,b)=>(metric(b)??-Infinity)-(metric(a)??-Infinity)||a.name.localeCompare(b.name));
-   host.innerHTML=table(`Item`,includeValue);
+   totals=summarize(source,`item`,includeValue);
+   host.innerHTML=table(`Item`,includeValue,true);
+   mainSortUI=connectSort(host.querySelector(`table`),sort,()=>showPage(1));
    panel.querySelector(`.bonus-empty`).hidden=source.length>0;
    host.hidden=!source.length;
    host.querySelector(`tfoot`).innerHTML=`<tr><th scope="row">Total</th>${cells(summarize(source,null,includeValue)[0]??empty,includeValue)}</tr>`;
    showPage(1);
   }
 
-  sort.onchange=()=>render(source);
   details.querySelector(`.section-head button`).onclick=()=>{
    closeDetails();
    opener?.focus();
@@ -146,12 +175,17 @@
   host.innerHTML=table(`Item`,includeValue);
   host.querySelector(`tbody`).innerHTML=items.map(total=>`<tr><th scope="row">${escape(total.name)}</th>${cells(total,includeValue)}</tr>`).join(``);
  }
- window.BonusView={card,updateCard,quantity,percent,formatRate,renderCustomerDetails,init({includeValue=false}={}){
+ window.BonusView={card,updateCard,quantity,percent,formatRate,renderCustomerDetails,sortBonusRows,init({includeValue=false}={}){
   const overview=card(document.getElementById(`units`),`bonusUnits`);
   const products=createItemTable(includeValue);
   document.getElementById(`charts`).before(products.panel);
-  return {render(rows){
-   updateCard(overview,S.bonusSummary(rows)[0]);
+  return {render(rows,{singleItem=false}={}){
+   const total=S.bonusSummary(rows)[0]??empty;
+   const amount=overview.querySelector(`strong`),units=overview.querySelector(`small`);
+   units.hidden=!singleItem;
+   if(singleItem)updateCard(overview,total);
+   else{KpiCounter.text(amount.id,`Please select one SKU`);overview.querySelector(`p`).textContent=`${percent(total)} of Net Units`;overview.removeAttribute(`title`);}
+   overview.classList.toggle(`bonus-needs-item`,!singleItem);
    products.render(rows);
   }};
  }};
