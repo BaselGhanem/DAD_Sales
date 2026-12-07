@@ -4,7 +4,7 @@ import {accessScope,scopeKey,matchesAccessScope,employeeReady,allowedYears} from
 import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=territory-1";
 import {accountByLabel,makeTerritoryTeams,makeMultiTeamScope,territorySales,territoryTeamPrefix} from "./territory-scope.js?v=2";
 import {comparisonVersion,isChronicTeam,projectSalesDay} from "./opportunity-projection.mjs?v=1";
-import {ownersFromWorkbook,reassignSales,yearsToRedistribute} from "./territory-workbook.mjs?v=1";
+import {ownersFromWorkbook,reassignSales,yearsToRedistribute} from "./territory-workbook.mjs?v=2";
 const COLS=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
 const ROLES=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
 const encoder=new TextEncoder(),CHUNK=300000;
@@ -128,6 +128,9 @@ export async function analyzeWorkbookRelease({db,parsed,masterPlan,assertAdmin,s
   const assignmentRevision=await hash(raw);
   ownership={schema:1,year:sourceYear,entries,assignmentRevision,revision:prior?.year===sourceYear&&prior?.assignmentRevision===assignmentRevision?prior.revision:crypto.randomUUID()};
  }
+ if(!ownership.entries.length){
+  fail("No current territories could be matched to representative accounts in "+sourceYear+". Nothing can be published from this preview. Check the latest Up.xlsx.");
+ }
  const pointerUpdate=ownership?.revision!==prior?.revision?ownership:null;
  const historical=yearsToRedistribute({incomingYear:parsed.year,sourceYear:ownership.year,territoryRevision:ownership.assignmentRevision,releases:catalogReleases.map(d=>({year:d.year,masterRevision:d.masterRevision,assignedAt:d.release?.territoryRevision,sourceRevision:d.release?.sourceRevision}))});
  const daily=await analyzeDaily({db,parsed,masterPlan,assertAdmin,status,territoryChange,ownership});
@@ -237,6 +240,7 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
 export async function publishDaily({db,plan:p,assertAdmin,status}){
  assertAdmin();
  if(!p.writes)return {writes:0,verified:0};
+ if(p.territoryReview&&!p.territoryReview.mapSize)fail("No current territories matched. Publication blocked.");
  if(p.writes>15000)fail("Combined write estimate exceeds 15,000. Do not publish without a quota-aware plan.");
  const plans=[p,...(p.archives||[])],ownership=p.territoryGuard;
  const lock=doc(db,"system","account-operations-lock"),parts=plans.flatMap(x=>x.parts);

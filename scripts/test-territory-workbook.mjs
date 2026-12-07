@@ -7,6 +7,9 @@ const incoming=[r('Omar','Gardens','Mixif','2026-12-07',90),r('Ahmad','Gardens',
 const plan=ownersFromWorkbook(incoming,profiles);
 const raw=[r('Ahmad','Gardens','Mixif','2025-07-02',40),r('Ahmad','Gardens','Mixif','2025-07-02',-10,-1),r('Layla','Gardens','Nova','2025-07-02',11),r('Ahmad','Missing','Mixif','2025-07-02',6)];
 const days=[{date:'2025-07-02',rows:raw}];
+const legacy=ownersFromWorkbook(incoming,profiles.map(u=>({...u,team:'',teams:[]})));
+assert.deepEqual(legacy.entries,plan.entries);
+assert.equal(legacy.unresolved.length,0);
 const changes=reassignSales(days,plan.entries);
 assert.deepEqual(days[0].rows.map(x=>x[0]),['Omar','Omar','Layla','Ahmad']);
 assert.deepEqual(days[0].rows.map(x=>x.slice(1)),raw.map(x=>x.slice(1)));

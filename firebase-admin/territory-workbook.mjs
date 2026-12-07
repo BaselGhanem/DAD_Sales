@@ -17,7 +17,14 @@ export function ownersFromWorkbook(rows,profiles,baseline=[]){
   if(!node)seen.set(key,node={area:r[3],team:r[4],labels:new Set()});
   node.labels.add(label(r[0]));
  }
- const valid=(p,team)=>p && [p.team,...(p.teams||[])].some(t=>label(t)===label(team));
+ // Most rep accounts have no team in their profile. They are scoped to
+ // an unambiguous workbook MR label, and the workbook supplies the team.
+ // A nonempty, explicit profile assignment still has to agree.
+ const valid=(p,team)=>{
+  if(!p)return false;
+  const declared=[p.team,...(p.teams||[])].map(label).filter(Boolean);
+  return !declared.length||declared.includes(label(team));
+ };
  const old=new Map();
  for(const [key,name] of baseline){
   const [,team]=JSON.parse(key),matches=names.get(label(name));
@@ -30,7 +37,7 @@ export function ownersFromWorkbook(rows,profiles,baseline=[]){
   if(matches?.length===1&&valid(matches[0],n.team)){
    assignments.set(key,matches[0].name);
   }else{
-   unresolved.push({area:n.area,team:n.team,reason:ids.length>1?"Multiple representatives in workbook":"No unique matching representative in this team",retained:assignments.has(key)});
+   unresolved.push({area:n.area,team:n.team,reason:ids.length>1?"Multiple representatives in workbook":matches?.length!==1?"No unique representative account for workbook name":"Workbook team conflicts with explicit account team",retained:assignments.has(key)});
   }
  }
  const carried=[...assignments.keys()].filter(k=>!seen.has(k)).length;

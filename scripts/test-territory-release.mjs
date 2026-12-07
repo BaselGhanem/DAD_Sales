@@ -20,7 +20,7 @@ let source=(await readFile(fixed,'utf8')).replace(/"https:[^"]+"/,JSON.stringify
 const {analyzeWorkbookRelease,analyzeLatestTerritories,publishDaily}=await import('data:text/javascript,'+encodeURIComponent(source));
 const cols=['rep','customer','customerName','area','team','group','item','date','month','value','units','bonus'];
 const user=(id,name,team,role='rep')=>({uid:'dad-'+id,id,name,role,team,teams:[],active:false});
-for(const u of [user('omar','Omar','Mixif'),user('dana','Dana','Mixif'),user('layla','Layla','Nova'),user('super','Supervisor','Mixif','supervisor'),user('national','National','','country-manager')])store.set('users/'+u.uid,u);
+for(const u of [user('omar','Omar',''),user('dana','Dana','Mixif'),user('layla','Layla','Nova'),user('super','Supervisor','Mixif','supervisor'),user('national','National','','country-manager')])store.set('users/'+u.uid,u);
 const row=(rep,team,date,net,units=1)=>[rep,'A1','Pharmacy','Gardens',team,'Group','SKU',date,date.slice(0,7),net,units,2];
 const input=(year,rows,changed=true)=>{
  const date=rows[0][7],serialized=rows.map(x=>JSON.stringify(x)).sort(),raw=Buffer.from('['+serialized.join(',')+']'),part=gzipSync(raw),digest=h(raw),entry={hash:digest,rows:rows.length,bytes:part.length,chunks:1};
@@ -42,6 +42,8 @@ const history=[row('Retired MR','Mixif','2025-07-04',130),row('Retired MR','Mixi
 const current=[row('Omar','Mixif','2026-12-06',90),row('Layla','Nova','2026-12-06',15)];
 registerArchive('2025',history);
 const originalMaster=store.get('masterData/staging-2025');
+await assert.rejects(()=>analyze('2026',[row('Unregistered MR','Mixif','2026-12-06',90)]),/No current territories/);
+assert.equal(commits.length,0);
 const release=await analyze('2026',current);
 assert.equal(commits.length,0);
 assert.deepEqual(release.territoryReview.archives,['2025']);
