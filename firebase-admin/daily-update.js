@@ -4,11 +4,13 @@ import {accessScope,scopeKey,matchesAccessScope,employeeReady,allowedYears} from
 import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=territory-1";
 import {accountByLabel,makeTerritoryTeams,makeMultiTeamScope,territorySales,territoryTeamPrefix} from "./territory-scope.js?v=2";
 import {comparisonVersion,isChronicTeam,projectSalesDay} from "./opportunity-projection.mjs?v=1";
+import {ownersFromWorkbook,reassignSales,yearsToRedistribute} from "./territory-workbook.mjs?v=1";
 const COLS=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
 const ROLES=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
 const encoder=new TextEncoder(),CHUNK=300000;
 const master=(db,y)=>doc(db,"masterData","staging-"+y);
 const release=(db,y)=>doc(db,"system","distribution-"+y);
+const territoryPointer=db=>doc(db,"system","territory-workbook");
 const profile=(db,uid)=>doc(db,"users",uid);
 const manifest=(db,uid,y)=>doc(db,"userData",uid,"years",y);
 const masterPart=(db,y,d,h,i)=>doc(db,"masterData","staging-"+y,"chunks",d+"_"+h+"_"+i);
@@ -40,17 +42,20 @@ function sameDays(a,b){
  return keys.length===Object.keys(b).length&&keys.every(k=>a[k]?.hash===b[k]?.hash&&a[k]?.rows===b[k]?.rows&&a[k]?.chunks===b[k]?.chunks&&a[k]?.bytes===b[k]?.bytes);
 }
 function validEntry(e){return e&&/^[a-f0-9]{64}$/.test(e.hash)&&Number.isSafeInteger(e.chunks)&&e.chunks>0&&e.chunks<=100&&Number.isSafeInteger(e.rows)&&e.rows>0&&Number.isSafeInteger(e.bytes)&&e.bytes>0;}
-export async function analyzePublishedSupervisor({db,year:y,territoryChange,assertAdmin,status}){
+async function readSavedSales({db,year:y,assertAdmin,status,allowStaged=false}){
  assertAdmin();
- if(!/^20\d{2}$/.test(y)||!territoryChange)fail("Enter a supervisor assignment and a valid published year.");
+ if(!/^20\d{2}$/.test(y))fail("Enter a valid sales year.");
  const [ms,rs]=await Promise.all([getDocFromServer(master(db,y)),getDocFromServer(release(db,y))]);
  const m=ms.data(),r=rs.data();
- if(!m||!r||m.schema!==1||r.schema!==1||m.year!==y||r.year!==y||!m.revision||!r.revision||m.revision!==r.sourceRevision||JSON.stringify(m.columns)!==JSON.stringify(COLS))fail("This year does not have a matching published sales release. Staging data cannot be used.");
+ if(!m||m.schema!==1||m.year!==y||!m.revision||JSON.stringify(m.columns)!==JSON.stringify(COLS)
+    ||(!r&&!allowStaged)||(r&&(r.schema!==1||r.year!==y||!r.revision||m.revision!==r.sourceRevision)))
+  fail(y+" has no matching published master. Review the separately staged changes before redistributing.");
+
  if(!m.days||typeof m.days!=="object"||!Number.isSafeInteger(m.rows)||m.rows<1||!Number.isFinite(m.totalValue)||!Number.isFinite(m.totalUnits))fail("Invalid published dataset.");
  const dates=Object.keys(m.days).sort(), decoder=new TextDecoder("utf-8",{fatal:true});
  if(!dates.length||dates.length>366||dates.some(date=>!date.startsWith(y+"-")||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!validEntry(m.days[date])))fail("Invalid published dates.");
  let done=0;
- status("Reading the published year from Firebase. No workbook upload needed.");
+ status("Reading "+y+" from the private sales archive. No workbook upload needed.");
  const result=await parallel(dates,6,async date=>{
   const meta=m.days[date],parts=[];
   for(let i=0;i<meta.chunks;i++){
@@ -65,24 +70,97 @@ export async function analyzePublishedSupervisor({db,year:y,territoryChange,asse
   const rows=JSON.parse(decoder.decode(raw));
   if(!Array.isArray(rows)||rows.length!==meta.rows||rows.some(x=>!Array.isArray(x)||x.length!==COLS.length||x[7]!==date))fail("Published row count or date mismatch: "+date);
   done++;if(done%20===0||done===dates.length)status("Verified published days: "+done+"/"+dates.length);
-  return [date,rows.map(row=>JSON.stringify(row))];
+  return [date,rows.map(row=>JSON.stringify(row)),meta.chunks];
  });
- const masterPlan={year:y,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,base:m.revision,days:m.days,changes:[],unchanged:dates.length,bytes:0,writes:0,sourceBytes:m.sourceBytes??0,publishedRelease:r.revision};
- const daily=await analyzeDaily({db,parsed:{year:y,map:new Map(result)},masterPlan,territoryChange,assertAdmin,status});
+ const masterPlan={year:y,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,base:m.revision,days:m.days,changes:[],unchanged:dates.length,bytes:0,writes:0,sourceBytes:m.sourceBytes??0,savedRelease:rev(rs)};
+ return {masterPlan,parsed:{year:y,map:new Map(result.map(([date,rows])=>[date,rows]))},reads:2+result.reduce((n,[,,chunks])=>n+chunks,0)};
+}
+async function getTerritoryPointer(db){
+ const snap=await getDocFromServer(territoryPointer(db)),d=snap.data();
+ if(!snap.exists())return null;
+ if(d.schema!==1||!/^20\d{2}$/.test(d.year)||!/^[a-f0-9]{64}$/.test(d.assignmentRevision)||typeof d.revision!=="string"||
+    !Array.isArray(d.entries)||d.entries.length>5000||d.entries.some(x=>!Array.isArray(x)||x.length!==2||!x.every(t=>typeof t==="string")))
+  fail("Invalid current territory workbook. No update was prepared.");
+ return d;
+}
+export async function analyzePublishedSupervisor({db,year,territoryChange,assertAdmin,status}){
+ if(!territoryChange)fail("Choose a supervisor assignment.");
+ const [saved,current]=await Promise.all([readSavedSales({db,year,assertAdmin,status}),getTerritoryPointer(db)]);
+ const masterPlan={...saved.masterPlan,publishedRelease:saved.masterPlan.savedRelease};
+ const daily=await analyzeDaily({db,parsed:saved.parsed,masterPlan,territoryChange,assertAdmin,status,ownership:current});
+ daily.territoryGuard={base:current?.revision??null};
  return {...masterPlan,daily,fromPublished:true};
 }
-export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,territoryChange=null}){
+export async function analyzeLatestTerritories({db,assertAdmin,status}){
+ assertAdmin();
+ const masters=await getDocsFromServer(collection(db,"masterData"));
+ const years=masters.docs.filter(s=>/^staging-20\d{2}$/.test(s.id)).map(s=>s.id.slice(8)).sort().reverse();
+ for(const year of years){
+  assertAdmin();
+  const r=await getDocFromServer(release(db,year));
+  if(!r.exists())continue;
+  const saved=await readSavedSales({db,year,assertAdmin,status});
+  const daily=await analyzeWorkbookRelease({db,parsed:saved.parsed,masterPlan:saved.masterPlan,assertAdmin,status});
+  daily.reads+=saved.reads;
+  return {...saved.masterPlan,daily,fromTerritories:true};
+ }
+ fail("There is no published ownership workbook yet. Upload the current Up.xlsx first.");
+}
+export async function analyzeWorkbookRelease({db,parsed,masterPlan,assertAdmin,status,territoryChange=null}){
+ assertAdmin();
+ const [prior,masters,profileDocs]=await Promise.all([getTerritoryPointer(db),getDocsFromServer(collection(db,"masterData")),getDocsFromServer(collection(db,"users"))]);
+ const profiles=profileDocs.docs.map(validate);
+ const catalog=masters.docs.filter(s=>/^staging-20\d{2}$/.test(s.id)).map(s=>({year:s.id.slice(8),masterRevision:s.data().revision})).sort((a,b)=>b.year.localeCompare(a.year));
+ const catalogReleases=await parallel(catalog,6,async d=>({...d,release:(await getDocFromServer(release(db,d.year))).data()}));
+ let sourceYear=prior?.year||parsed.year, seed=null, ownership=prior, unresolved=[],carried=0,archiveReads=0;
+ if(!prior){
+  const newer=catalogReleases.find(d=>d.year>parsed.year&&d.release?.schema===1);
+  if(newer){if(newer.release.sourceRevision!==newer.masterRevision)fail("Publish or resolve the newer staged workbook before distributing this archive.");sourceYear=newer.year;}
+ }
+ if(!prior||parsed.year>=prior.year){
+  const source=sourceYear>parsed.year?(seed=await readSavedSales({db,year:sourceYear,assertAdmin,status})).parsed:parsed;
+  archiveReads+=seed?.reads??0;
+  sourceYear=source.year;
+  const {entries,unresolved:issues,carried:carriedCount}=ownersFromWorkbook([...source.map.values()].flatMap(lines=>lines.map(line=>JSON.parse(line))),profiles,prior?.entries??[]);
+  unresolved=issues;carried=carriedCount;
+  const raw=encoder.encode(JSON.stringify(entries));
+  if(raw.length>700000||entries.length>5000)fail("Territory map exceeds size limits.");
+  const assignmentRevision=await hash(raw);
+  ownership={schema:1,year:sourceYear,entries,assignmentRevision,revision:prior?.year===sourceYear&&prior?.assignmentRevision===assignmentRevision?prior.revision:crypto.randomUUID()};
+ }
+ const pointerUpdate=ownership?.revision!==prior?.revision?ownership:null;
+ const historical=yearsToRedistribute({incomingYear:parsed.year,sourceYear:ownership.year,territoryRevision:ownership.assignmentRevision,releases:catalogReleases.map(d=>({year:d.year,masterRevision:d.masterRevision,assignedAt:d.release?.territoryRevision,sourceRevision:d.release?.sourceRevision}))});
+ const daily=await analyzeDaily({db,parsed,masterPlan,assertAdmin,status,territoryChange,ownership});
+ // This analysis of earlier years never changes their source/master file.
+ const archives=[];
+ for(const year of historical){
+  const saved=await readSavedSales({db,year,assertAdmin,status,allowStaged:true});archiveReads+=saved.reads;
+  const old=await analyzeDaily({db,parsed:saved.parsed,masterPlan:saved.masterPlan,assertAdmin,status,ownership});
+  if(old.writes)archives.push(old);
+ }
+ if(daily.migration&&archives.length)fail("Publish territory history separately from a manual supervisor scope change. Clear the supervisor selection and analyze the workbook again.");
+ const source=seed?{year:seed.masterPlan.year,master:seed.masterPlan.base,release:seed.masterPlan.savedRelease}:null;
+ const years=[daily,...archives],wideWrites=years.reduce((n,x)=>n+x.writes,0)+Number(!!pointerUpdate);
+ return {...daily,yearWrites:daily.writes,writes:wideWrites,reads:years.reduce((n,x)=>n+x.reads,0)+archiveReads+catalogReleases.length*2+profiles.length+2,
+  archives,territoryGuard:{base:prior?.revision??null,update:pointerUpdate,source},
+  territoryReview:{sourceYear,carried,unresolved,archives:archives.map(x=>x.year),changes:years.map(x=>({year:x.year,transfers:x.transfers})),mapSize:ownership.entries.length},
+  userChunks:years.reduce((n,x)=>n+x.userChunks,0),masterChunks:years.reduce((n,x)=>n+x.masterChunks,0),bytes:years.reduce((n,x)=>n+x.bytes,0),
+  changedUsers:years.reduce((n,x)=>n+x.changedUsers,0),removedDays:years.reduce((n,x)=>n+x.removedDays,0)};
+}
+export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,territoryChange=null,ownership=null}){
  assertAdmin();
  const y=p.year;
  if(!/^\d{4}$/.test(y)||parsed.year!==y||!p.rows)fail("Invalid workbook year or empty data.");
  const [ms,ps,rs]=await Promise.all([getDocFromServer(master(db,y)),getDocsFromServer(collection(db,"users")),getDocFromServer(release(db,y))]);
  if(rev(ms)!==p.base)fail("Master changed during analysis. Analyze again.");
+ if(Object.hasOwn(p,"savedRelease")&&rev(rs)!==p.savedRelease)fail("Saved release changed. Analyze again.");
  if(p.publishedRelease&&(rev(rs)!==p.publishedRelease||rs.data().sourceRevision!==p.base))fail("The published release changed. Analyze again.");
  if(ms.exists()&&(ms.data().schema!==1||ms.data().year!==y||JSON.stringify(ms.data().columns)!==JSON.stringify(COLS)))fail("Unknown master format.");
  if(rs.exists()&&(rs.data().schema!==1||rs.data().year!==y))fail("Unknown distribution format.");
  const profiles=ps.docs.map(validate).sort((a,b)=>a.id.localeCompare(b.id));
  if(!profiles.length||profiles.length>200)fail("Unexpected employee count; review before publishing.");
  const daily=[...parsed.map.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([date,rows])=>({date,rows:rows.slice().sort().map(v=>JSON.parse(v))}));
+ const transfers=ownership?reassignSales(daily,ownership.entries):[];
  const all=daily.flatMap(d=>d.rows);
  if(all.length!==p.rows||!daily.length)fail("Workbook row count mismatch.");
  let migration=null,refreshUid=null;
@@ -147,62 +225,90 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
   status("Preparing permission-scoped datasets: "+(k+1)+"/"+profiles.length);
  }
  const changedUsers=users.filter(x=>x.changed).length;
- const needsRelease=!!p.changes.length||changedUsers>0||!rs.exists()||rs.data().sourceRevision!==sourceRevision||rs.data().accounts!==profiles.length;
+ const territoryRevision=ownership?.assignmentRevision??rs.data()?.territoryRevision??null;
+ const territoryYear=ownership?.year??rs.data()?.territorySourceYear??null;
+ const needsRelease=!!p.changes.length||changedUsers>0||!rs.exists()||rs.data().sourceRevision!==sourceRevision||rs.data().accounts!==profiles.length||(rs.data().territoryRevision??null)!==territoryRevision;
  const writes=parts.length+Number(p.changes.length>0)+changedUsers+Number(needsRelease)+2*Number(!!migration);
  const reads=parts.length+profiles.length*4+6;
  const byteEstimate=encoder.encode(JSON.stringify({days:p.days,users:users.filter(x=>x.changed).map(x=>({days:x.days,scope:accessScope(x.u)}))})).length;
  if(byteEstimate>4500000)fail("Manifest transaction too large. Use quota-aware maintenance.");
- return {year:y,refreshUid,masterPlan:p,sourceRevision,migration,oldRelease:rev(rs),users,parts,writes,reads,changedUsers,userChunks,masterChunks:parts.length-userChunks,needsRelease,ownRows,comparisonRows,removedDays,activeUnapproved,active:profiles.filter(x=>x.active).length,bytes:parts.reduce((a,c)=>a+c.part.length,0)};
+ return {year:y,refreshUid,masterPlan:p,sourceRevision,migration,territoryRevision,territoryYear,transfers,byteEstimate,oldRelease:rev(rs),users,parts,writes,reads,changedUsers,userChunks,masterChunks:parts.length-userChunks,needsRelease,ownRows,comparisonRows,removedDays,activeUnapproved,active:profiles.filter(x=>x.active).length,bytes:parts.reduce((a,c)=>a+c.part.length,0)};
 }
 export async function publishDaily({db,plan:p,assertAdmin,status}){
  assertAdmin();
  if(!p.writes)return {writes:0,verified:0};
  if(p.writes>15000)fail("Combined write estimate exceeds 15,000. Do not publish without a quota-aware plan.");
- const y=p.year,m=p.masterPlan,lock=doc(db,"system","account-operations-lock");
+ const plans=[p,...(p.archives||[])],ownership=p.territoryGuard;
+ const lock=doc(db,"system","account-operations-lock"),parts=plans.flatMap(x=>x.parts);
+ const finalWrites=p.writes-parts.length;
+ const finalBytes=plans.reduce((n,x)=>n+x.byteEstimate,0)+(ownership?.update?encoder.encode(JSON.stringify(ownership.update)).length:0);
+ if(finalWrites>450||finalBytes>4500000)fail("Atomic release is too large for safe publication. No data was written.");
+ const verifyOwnership=s=>{if(ownership&&rev(s)!==ownership.base)fail("Territory workbook changed. Analyze again.");};
+ const verifySource=(ms,rs)=>{if(ownership?.source&&(rev(ms)!==ownership.source.master||rev(rs)!==ownership.source.release))fail("Latest published ownership source changed. Analyze again.");};
  const verify=async()=>{
-  const [ms,rs,ps]=await Promise.all([getDocFromServer(master(db,y)),getDocFromServer(release(db,y)),getDocsFromServer(collection(db,"users"))]);
-  if(rev(ms)!==m.base||rev(rs)!==p.oldRelease)fail("Master or distribution changed. Analyze again.");
+  const states=await Promise.all(plans.map(x=>Promise.all([getDocFromServer(master(db,x.year)),getDocFromServer(release(db,x.year))])));
+  const [ps,ownerSnap,sourceSnaps]=await Promise.all([getDocsFromServer(collection(db,"users")),ownership?getDocFromServer(territoryPointer(db)):null,ownership?.source?Promise.all([getDocFromServer(master(db,ownership.source.year)),getDocFromServer(release(db,ownership.source.year))]):[]]);
+  verifyOwnership(ownerSnap);verifySource(...sourceSnaps);
   const keys=new Map(ps.docs.map(s=>[s.id,guard(validate(s))]));
-  if(keys.size!==p.users.length||p.users.some(x=>keys.get(x.u.uid)!==x.key))fail("Employee profiles changed. Analyze again.");
+  for(let i=0;i<plans.length;i++){
+   const x=plans[i],[ms,rs]=states[i];
+   if(rev(ms)!==x.masterPlan.base||rev(rs)!==x.oldRelease)fail("Master or distribution changed for "+x.year+". Analyze again.");
+   if(keys.size!==x.users.length||x.users.some(u=>keys.get(u.u.uid)!==u.key))fail("Employee profiles changed. Analyze again.");
+  }
  };
  await verify();
  let batch=writeBatch(db),count=0,weight=0,done=0;
- const flush=async()=>{if(!count)return;assertAdmin();await batch.commit();done+=count;status("Uploaded "+fmt(done)+"/"+fmt(p.parts.length)+" changed chunks.");batch=writeBatch(db);count=0;weight=0;};
- for(const c of p.parts){
+ const flush=async()=>{if(!count)return;assertAdmin();await batch.commit();done+=count;status("Uploaded "+fmt(done)+"/"+fmt(parts.length)+" changed chunks.");batch=writeBatch(db);count=0;weight=0;};
+ for(const c of parts){
   if(count>=200||weight+c.part.length>1800000)await flush();
   batch.set(c.ref,{schema:1,date:c.date,hash:c.hash,index:c.index,payload:Bytes.fromUint8Array(c.part)});
   count++;weight+=c.part.length;
  }
  await flush();
  done=0;
- await parallel(p.parts,10,async c=>{
+ await parallel(parts,10,async c=>{
   assertAdmin();
   const s=await getDocFromServer(c.ref),v=s.data();
   if(!s.exists()||v.schema!==1||v.date!==c.date||v.hash!==c.hash||v.index!==c.index||!v.payload||await hash(v.payload.toUint8Array())!==await hash(c.part))fail("Changed chunk verification failed.");
-  done++;if(done%50===0||done===p.parts.length)status("Verified "+fmt(done)+"/"+fmt(p.parts.length)+" changed chunks.");
+  done++;if(done%50===0||done===parts.length)status("Verified "+fmt(done)+"/"+fmt(parts.length)+" changed chunks.");
  });
  await verify();
- status("Committing master and employee manifests together…");
+ status("Committing all affected years together…");
  const revision=crypto.randomUUID();
  await runTransaction(db,async tx=>{
   assertAdmin();
-  const [ms,rs,accountLock]=await Promise.all([tx.get(master(db,y)),tx.get(release(db,y)),p.migration?tx.get(lock):null]);
+  const [states,accountLock,ownerSnap,sourceSnaps,profileSnaps,employeeSnaps]=await Promise.all([
+   Promise.all(plans.map(x=>Promise.all([tx.get(master(db,x.year)),tx.get(release(db,x.year))]))),
+   p.migration?tx.get(lock):null,
+   ownership?tx.get(territoryPointer(db)):null,
+   ownership?.source?Promise.all([tx.get(master(db,ownership.source.year)),tx.get(release(db,ownership.source.year))]):[],
+   Promise.all(p.users.map(x=>tx.get(profile(db,x.u.uid)))),
+   Promise.all(plans.map(x=>Promise.all(x.users.map(u=>tx.get(manifest(db,u.u.uid,x.year))))))
+  ]);
   if(accountLock?.exists()&&accountLock.data().status!=="idle")fail("An account operation is still in progress.");
-  if(rev(ms)!==m.base||rev(rs)!==p.oldRelease)fail("Master or release changed. Analyze again.");
-  const snapshots=await Promise.all(p.users.map(async x=>[await tx.get(profile(db,x.u.uid)),await tx.get(manifest(db,x.u.uid,y))]));
-  for(let i=0;i<p.users.length;i++){
-   const x=p.users[i],[ps,old]=snapshots[i];
-   if(guard(validate(ps))!==x.key||rev(old)!==x.oldRevision)fail("Profile or user manifest changed: "+x.u.id+". Analyze again.");
+  verifyOwnership(ownerSnap);verifySource(...sourceSnaps);
+  const keys=new Map(profileSnaps.map(s=>[s.id,guard(validate(s))]));
+  for(let i=0;i<plans.length;i++){
+   const x=plans[i],[ms,rs]=states[i];
+   if(rev(ms)!==x.masterPlan.base||rev(rs)!==x.oldRelease)fail("Master or release changed for "+x.year+". Analyze again.");
+   if(x.users.some((u,j)=>keys.get(u.u.uid)!==u.key||rev(employeeSnaps[i][j])!==u.oldRevision))fail("A profile or employee manifest changed. Analyze again.");
   }
   if(p.migration){
    const {before,after}=p.migration;
    tx.update(profile(db,after.uid),{team:after.team,teams:after.teams,scopeVersion:after.scopeVersion,territoryScopeUpdatedAt:serverTimestamp()});
-   tx.set(doc(db,"auditLogs","territory-"+revision),{schema:1,operation:"custom-supervisor-scope",scopeMode:p.migration.mode,targetUid:after.uid,year:y,previousVersion:before.scopeVersion,scopeVersion:after.scopeVersion,recordedAt:serverTimestamp()});
+   tx.set(doc(db,"auditLogs","territory-"+revision),{schema:1,operation:"custom-supervisor-scope",scopeMode:p.migration.mode,targetUid:after.uid,year:p.year,previousVersion:before.scopeVersion,scopeVersion:after.scopeVersion,recordedAt:serverTimestamp()});
   }
-  if(m.changes.length)tx.set(master(db,y),{schema:1,columns:COLS,revision:p.sourceRevision,year:y,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:m.sourceBytes,publishedAt:serverTimestamp()});
-  const dates=Object.keys(m.days).sort();
-  for(const x of p.users)if(x.changed)tx.set(manifest(db,x.u.uid,y),{schema:1,columns:["scopeFlag",...COLS],year:y,revision,sourceRevision:p.sourceRevision,scope:scopeKey(x.u),accessScope:accessScope(x.u),hierarchy:x.hierarchy,days:x.days,earliest:dates[0],latest:dates.at(-1),ownRows:x.ownCount,comparisonRows:x.compareCount,...(x.opportunityComparison?{opportunityComparison:x.opportunityComparison}:{}),publishedAt:serverTimestamp()});
-  if(p.needsRelease)tx.set(release(db,y),{schema:1,year:y,revision,sourceRevision:p.sourceRevision,accounts:p.users.length,changedChunks:p.userChunks,masterChangedChunks:p.masterChunks,estimatedWrites:p.writes,publishedAt:serverTimestamp()});
+  if(ownership?.update)tx.set(territoryPointer(db),{...ownership.update,publishedAt:serverTimestamp()});
+  for(const x of plans){
+   const {year:y,masterPlan:m}=x;
+   if(m.changes.length)tx.set(master(db,y),{schema:1,columns:COLS,revision:x.sourceRevision,year:y,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:m.sourceBytes,publishedAt:serverTimestamp()});
+   const dates=Object.keys(m.days).sort();
+   for(const u of x.users)if(u.changed)tx.set(manifest(db,u.u.uid,y),{schema:1,columns:["scopeFlag",...COLS],year:y,revision,sourceRevision:x.sourceRevision,scope:scopeKey(u.u),accessScope:accessScope(u.u),hierarchy:u.hierarchy,days:u.days,earliest:dates[0],latest:dates.at(-1),ownRows:u.ownCount,comparisonRows:u.compareCount,...(u.opportunityComparison?{opportunityComparison:u.opportunityComparison}:{}),publishedAt:serverTimestamp()});
+   if(x.needsRelease)tx.set(release(db,y),{schema:1,year:y,revision,sourceRevision:x.sourceRevision,accounts:x.users.length,
+    ...(x.territoryRevision?{territoryRevision:x.territoryRevision,territorySourceYear:x.territoryYear}:{}),
+    changedChunks:x.parts.length-x.masterPlan.changes.reduce((n,c)=>n+c.chunks.length,0),
+    masterChangedChunks:x.masterPlan.changes.reduce((n,c)=>n+c.chunks.length,0),estimatedWrites:x.yearWrites??x.writes,publishedAt:serverTimestamp()});
+  }
  });
- return {writes:p.writes,verified:done};
+ return {writes:p.writes,verified:done,years:plans.map(x=>x.year)};
 }

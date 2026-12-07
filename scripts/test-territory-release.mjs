@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {gzipSync,gunzipSync} from 'node:zlib';
+import {readFile} from 'node:fs/promises';
+const store=new Map(), reads=new Map(), commits=[];
+const h=x=>createHash('sha256').update(x).digest('hex');
+const bytes=x=>({toUint8Array:()=>new Uint8Array(x)});
+const snap=(path)=>({id:path.split('/').at(-1),exists:()=>store.has(path),data:()=>store.get(path)});
+const read=async path=>{reads.set(path,(reads.get(path)||0)+1);return snap(path)};
+globalThis.mockTerritoryFixture={
+ doc:(_, ...segments)=>segments.join('/'), collection:(_, ...segments)=>segments.join('/'),
+ getDocFromServer:read, getDocsFromServer:async root=>({docs:[...store.keys()].filter(p=>p.startsWith(root+'/')&&p.split('/').length===2).map(snap)}),
+ writeBatch:()=>{const writes=[];return {set:(...x)=>writes.push(x),commit:async()=>{commits.push(writes);for(const [p,v] of writes)store.set(p,v)}}},
+ runTransaction:async (_,f)=>{const writes=[];await f({get:read,set:(...x)=>writes.push(x),update:(p,v)=>writes.push([p,{...store.get(p),...v}])});commits.push(writes);for(const [p,v] of writes)store.set(p,v)},
+ Bytes:{fromUint8Array:bytes},serverTimestamp:()=>0
+};
+const fixed=new URL('../firebase-admin/daily-update.js',import.meta.url);
+const mock='data:text/javascript,'+encodeURIComponent('export const {doc,collection,getDocFromServer,getDocsFromServer,writeBatch,runTransaction,Bytes,serverTimestamp}=globalThis.mockTerritoryFixture;');
+let source=(await readFile(fixed,'utf8')).replace(/"https:[^"]+"/,JSON.stringify(mock)).replace(/"(\.\/[^"]+?)"/g,(_,p)=>JSON.stringify(new URL(p,fixed).href));
+const {analyzeWorkbookRelease,analyzeLatestTerritories,publishDaily}=await import('data:text/javascript,'+encodeURIComponent(source));
+const cols=['rep','customer','customerName','area','team','group','item','date','month','value','units','bonus'];
+const user=(id,name,team,role='rep')=>({uid:'dad-'+id,id,name,role,team,teams:[],active:false});
+for(const u of [user('omar','Omar','Mixif'),user('dana','Dana','Mixif'),user('layla','Layla','Nova'),user('super','Supervisor','Mixif','supervisor'),user('national','National','','country-manager')])store.set('users/'+u.uid,u);
+const row=(rep,team,date,net,units=1)=>[rep,'A1','Pharmacy','Gardens',team,'Group','SKU',date,date.slice(0,7),net,units,2];
+const input=(year,rows,changed=true)=>{
+ const date=rows[0][7],serialized=rows.map(x=>JSON.stringify(x)).sort(),raw=Buffer.from('['+serialized.join(',')+']'),part=gzipSync(raw),digest=h(raw),entry={hash:digest,rows:rows.length,bytes:part.length,chunks:1};
+ return {parsed:{year,map:new Map([[date,serialized]])},masterPlan:{year,rows:rows.length,totalValue:rows.reduce((n,r)=>n+r[9],0),totalUnits:rows.reduce((n,r)=>n+r[10],0),base:store.get('masterData/staging-'+year)?.revision??null,days:{[date]:entry},changes:changed?[{date,kind:'New',entry,chunks:[part]}]:[],sourceBytes:100}};
+};
+const registerArchive=(year,rows)=>{
+ const {masterPlan:m}=input(year,rows),id='masterData/staging-'+year,change=m.changes[0];
+ store.set(id,{schema:1,columns:cols,year,revision:'archive-'+year,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:100});
+ store.set(id+'/chunks/'+change.date+'_'+change.entry.hash+'_0',{schema:1,date:change.date,hash:change.entry.hash,index:0,payload:bytes(change.chunks[0])});
+};
+const args={db:null,assertAdmin(){},status(){}};
+const analyze=(...x)=>analyzeWorkbookRelease({...args,...input(...x)});
+const publish=plan=>publishDaily({...args,plan});
+const owned=(id,year)=>{
+ const root='userData/dad-'+id+'/years/'+year,manifest=store.get(root);
+ return Object.entries(manifest.days).flatMap(([date,e])=>Array.from({length:e.chunks},(_,i)=>store.get(root+'/chunks/'+date+'_'+e.hash+'_'+i).payload.toUint8Array()).reduce((all,b)=>Buffer.concat([all,b]),Buffer.alloc(0)).toString('base64')).flatMap(encoded=>JSON.parse(gunzipSync(Buffer.from(encoded,'base64')))).filter(r=>r[0]&1);
+};
+const history=[row('Retired MR','Mixif','2025-07-04',130),row('Retired MR','Mixif','2025-07-04',-30,-1),row('Layla','Nova','2025-07-04',40)];
+const current=[row('Omar','Mixif','2026-12-06',90),row('Layla','Nova','2026-12-06',15)];
+registerArchive('2025',history);
+const originalMaster=store.get('masterData/staging-2025');
+const release=await analyze('2026',current);
+assert.equal(commits.length,0);
+assert.deepEqual(release.territoryReview.archives,['2025']);
+assert.equal(release.territoryReview.changes[1].transfers[0].netSales,100);
+assert.equal(release.territoryReview.changes[1].transfers[0].from,'Retired MR');
+assert.equal(release.territoryReview.changes[1].transfers[0].to,'Omar');
+await publish(release);
+assert.equal(store.get('masterData/staging-2025'),originalMaster);
+assert.deepEqual(owned('omar','2025').map(r=>r[1]),['Omar','Omar']);
+assert.equal(owned('omar','2025').reduce((n,r)=>n+r[10],0),100);
+assert.equal(owned('super','2025').reduce((n,r)=>n+r[10],0),100);
+assert.equal(owned('national','2025').reduce((n,r)=>n+r[10],0),140);
+assert.equal(owned('layla','2025').reduce((n,r)=>n+r[10],0),40);
+assert.equal(owned('dana','2025').length,0);
+assert.equal(commits.at(-1).some(([path])=>path==='system/distribution-2025'),true);
+assert.equal(commits.at(-1).some(([path])=>path==='system/distribution-2026'),true);
+reads.clear();
+const unchanged=await analyze('2026',current,false);
+assert.equal(unchanged.writes,0);
+assert(![...reads.keys()].some(x=>x.startsWith('masterData/staging-2025/chunks/')));
+const stale=await analyze('2025',history,false);assert.equal(stale.territoryReview.sourceYear,'2026');assert.equal(stale.writes,0);
+const next=await analyze('2027',[row('Dana','Mixif','2027-01-01',7)]);
+assert.deepEqual(next.territoryReview.archives,['2025','2026']);
+const ownership=store.get('system/territory-workbook');
+store.set('system/territory-workbook',{...ownership,revision:'changed-during-review'});
+await assert.rejects(()=>publish(next),/Analyze again/);
+store.set('system/territory-workbook',ownership);
+await publish(next);
+assert.equal(owned('dana','2025').reduce((n,r)=>n+r[10],0),100);
+assert.equal(owned('dana','2026').reduce((n,r)=>n+r[10],0),90);
+assert.equal(owned('omar','2025').length,0);
+assert.equal(owned('layla','2025').reduce((n,r)=>n+r[10],0),40);
+assert.equal(store.get('masterData/staging-2025'),originalMaster);
+assert.equal(store.get('system/territory-workbook').year,'2027');
+assert(!commits.flat().some(([path])=>path.startsWith('users/')));
+// Bootstrapping a 2025 upload with an already published 2026 uses 2026, not the retired workbook labels.
+for(const name of [...store.keys()])if(!name.startsWith('users/'))store.delete(name);
+registerArchive('2025',history);
+registerArchive('2026',current);
+store.set('system/distribution-2026',{schema:1,year:'2026',revision:'release-2026',sourceRevision:'archive-2026',accounts:5});
+const firstArchive=await analyze('2025',history,false);
+assert.equal(firstArchive.territoryReview.sourceYear,'2026');
+assert.equal(firstArchive.territoryReview.changes[0].transfers[0].to,'Omar');
+const latestSaved=await analyzeLatestTerritories(args);
+assert.equal(latestSaved.fromTerritories,true);
+assert.equal(latestSaved.year,'2026');
+assert.deepEqual(latestSaved.daily.territoryReview.archives,['2025']);
+await publish(latestSaved.daily);
+assert.equal(owned('omar','2025').reduce((n,r)=>n+r[10],0),100);
+assert.equal((await analyzeLatestTerritories(args)).daily.writes,0);
+console.log('PASS: workbook preview read-only, retired MR archive to current employee, independent teams, integrity, atomic 2027 rollover without archive reupload, stale override guard, no repeat archive reads or writes, no approval changes');
