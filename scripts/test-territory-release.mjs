@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {readFile} from 'node:fs/promises';
 const store=new Map(), reads=new Map(), commits=[];
+let failFinalize=false;
 const h=x=>createHash('sha256').update(x).digest('hex');
 const bytes=x=>({toUint8Array:()=>new Uint8Array(x)});
 const snap=(path)=>({id:path.split('/').at(-1),exists:()=>store.has(path),data:()=>store.get(path)});
@@ -20,8 +21,8 @@ function firestoreSet(writes,path,value){
 globalThis.mockTerritoryFixture={
  doc:(_, ...segments)=>segments.join('/'), collection:(_, ...segments)=>segments.join('/'),
  getDocFromServer:read, getDocsFromServer:async root=>({docs:[...store.keys()].filter(p=>p.startsWith(root+'/')&&p.split('/').length===2).map(snap)}),
- writeBatch:()=>{const writes=[];return {set:(...x)=>firestoreSet(writes,...x),commit:async()=>{commits.push(writes);for(const [p,v] of writes)store.set(p,v)}}},
- runTransaction:async (_,f)=>{const writes=[];await f({get:read,set:(...x)=>firestoreSet(writes,...x),update:(p,v)=>firestoreSet(writes,p,{...store.get(p),...v})});commits.push(writes);for(const [p,v] of writes)store.set(p,v)},
+ writeBatch:()=>{const writes=[];return {set:(...x)=>firestoreSet(writes,...x),update:(...x)=>firestoreSet(writes,...x),commit:async()=>{commits.push(writes);for(const [p,v] of writes)store.set(p,v)}}},
+ runTransaction:async (_,f)=>{if(failFinalize)throw Error("Disconnected before final commit");const writes=[];await f({get:read,set:(...x)=>firestoreSet(writes,...x),update:(p,v)=>firestoreSet(writes,p,{...store.get(p),...v})});commits.push(writes);for(const [p,v] of writes)store.set(p,v)},
  Bytes:{fromUint8Array:bytes},serverTimestamp:()=>0
 };
 const fixed=new URL('../firebase-admin/daily-update.js',import.meta.url);
@@ -133,8 +134,25 @@ assert.equal(oneDay.masterChunks,1);
 assert.deepEqual(oneDay.archives,[]);
 assert.deepEqual(oneDay.territoryReview.deferred,['2025']);
 assert(![...reads.keys()].some(x=>x.startsWith('masterData/staging-2025/chunks/')));
+let checkpointHash=null;
+const checkpoint={read:()=>checkpointHash,write:x=>{checkpointHash=x},clear:()=>{checkpointHash=null}};
+failFinalize=true;
+await assert.rejects(()=>publishDaily({...args,plan:oneDay,checkpoint}),/Disconnected before final commit/);
+failFinalize=false;
+assert.match(checkpointHash,/^[a-f0-9]{64}$/);
+assert.equal(store.get('masterData/staging-2026').days['2026-12-07'],undefined);
+const present=oneDay.parts[0];
+const invalidChunk=oneDay.parts[1];
+store.set(invalidChunk.ref,{...store.get(invalidChunk.ref),payload:bytes([0])});
 const beforeOneDay=commits.length;
-assert.deepEqual((await publish(oneDay)).years,['2026']);
+const resumed=await publishDaily({...args,plan:await analyzeWorkbookRelease({...args,...added}),checkpoint});
+assert.deepEqual(resumed.years,['2026']);
+assert.equal(resumed.verified,oneDay.parts.length);
+assert.equal(resumed.reused,oneDay.parts.length-1);
+assert.equal(checkpointHash,null);
+const retryParts=commits.slice(beforeOneDay).flat().filter(([path])=>path.includes('/chunks/'));
+assert.deepEqual(retryParts.map(([path])=>path),[invalidChunk.ref]);
+assert(!retryParts.some(([path])=>path===present.ref));
 assert(!commits.slice(beforeOneDay).flat().some(([path])=>path.includes('2025')));
 await publish(await analyze('2025',history,false));
 assert.equal(owned('omar','2025').reduce((n,r)=>n+r[10],0),100);

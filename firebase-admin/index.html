@@ -69,7 +69,7 @@
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,linkWithPopup} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {analyzeWorkbookRelease,analyzeLatestTerritories,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261208-territory-storage";
+import {analyzeWorkbookRelease,analyzeLatestTerritories,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261208-release-safety";
 import {adminGoogle,googleAdminError} from "./admin-google.js?v=20261206";
 import {safeReturn, adminLogout, protectBackNavigation} from "./admin-session.js?v=6";
 import {premiumConfirm} from "../premium-dialog.js?v=1";
@@ -348,7 +348,10 @@ $("publish").addEventListener("click",async()=>{
  if(uploadMode==="daily"){
   const d=p.daily;if(!d||!d.writes)return;
   const removed=p.changes.filter(c=>c.kind==="Removed").length;
-  if(!p.fromPublished&&!await premiumConfirm(`${p.fromTerritories?"Use the published "+p.year+" workbook to update":"Publish the "+p.year+" workbook and update"} scoped data for ${[p.year,...(d.archives||[]).map(x=>x.year)].join(", ")}? Estimated writes: ${fmt(d.writes)}. Removed master days (workbook year only): ${removed}. Historical source data and account approvals stay unchanged. Review the transfer preview and verify Firebase quota.`,{title:"Publish daily sales",accept:"Publish"}))return;
+  const datesByKind=kind=>p.changes.filter(c=>c.kind===kind).map(c=>c.date);
+  const listDates=dates=>dates.length?dates.slice(0,8).join(", ")+(dates.length>8?` (+${dates.length-8} more)`:""):"none";
+  const datesSummary=`New dates: ${listDates(datesByKind("New"))}. Modified dates: ${listDates(datesByKind("Modified"))}.`;
+  if(!p.fromPublished&&!await premiumConfirm(`${p.fromTerritories?"Use the published "+p.year+" workbook to update":"Publish the "+p.year+" workbook and update"} scoped data for ${[p.year,...(d.archives||[]).map(x=>x.year)].join(", ")}? ${datesSummary} Estimated writes: ${fmt(d.writes)}. Removed master days (workbook year only): ${removed}. Historical source data and account approvals stay unchanged. Review the transfer preview and verify Firebase quota.`,{title:"Publish daily sales",accept:"Publish"}))return;
   if(busy||plan!==p)return;
   if(p.fromPublished&&!d.migration&&!await premiumConfirm(`Refresh published comparisons for ${p.year}? Estimated writes: ${fmt(d.writes)}. Source data and access approvals stay unchanged.`,{title:"Refresh opportunity comparisons",accept:"Publish refresh"}))return;
   if(busy||plan!==p)return;
@@ -358,11 +361,17 @@ $("publish").addEventListener("click",async()=>{
   if(busy||plan!==p)return;
   publishing=true;busy=true;controls();
   try{
-   const result=await publishDaily({db,plan:d,assertAdmin,status});
+   const checkpointKey=`dad:daily-staged:v1:${config.projectId}:${auth.currentUser.uid}:${p.year}`;
+   const checkpoint={
+    read(){try{return localStorage.getItem(checkpointKey)}catch{return null}},
+    write(value){try{localStorage.setItem(checkpointKey,value)}catch{}},
+    clear(){try{localStorage.removeItem(checkpointKey)}catch{}}
+   };
+   const result=await publishDaily({db,plan:d,assertAdmin,status,checkpoint});
    $("territory-supervisor").value=$("territory-reps").value="";
    clearPlan();
-   status(`${p.fromTerritories?"TERRITORY REDISTRIBUTION PUBLISHED":p.fromPublished?(d.migration?"SUPERVISOR ASSIGNMENT PUBLISHED":"COMPARISON REFRESH PUBLISHED"):"DAILY RELEASE PUBLISHED"}\nYears processed: ${result.years.join(", ")}\nWorkbook transactions: ${fmt(p.rows)}\nAccounts: ${d.users.length}\nVerified changed chunks: ${fmt(result.verified)}\nEstimated writes: ${fmt(result.writes)}\nExisting access approvals remain unchanged. Old unreferenced chunks are retained pending cleanup.`);
-  }catch(e){plan=null;status(`Daily release stopped: ${e.message}\nAnalyze again before retrying. A failed final commit may require checking the release status. Unreferenced chunks may remain.`,true)}
+   status(`${p.fromTerritories?"TERRITORY REDISTRIBUTION PUBLISHED":p.fromPublished?(d.migration?"SUPERVISOR ASSIGNMENT PUBLISHED":"COMPARISON REFRESH PUBLISHED"):"DAILY RELEASE PUBLISHED"}\nYears processed: ${result.years.join(", ")}\nWorkbook transactions: ${fmt(p.rows)}\nAccounts: ${d.users.length}\nVerified changed chunks: ${fmt(result.verified)}\nRelease writes: ${fmt(result.writes)}${result.reused?" · Reused verified chunks: "+fmt(result.reused):""}\nExisting access approvals remain unchanged. Old unreferenced chunks are retained pending cleanup.`);
+  }catch(e){plan=null;status(`Daily release stopped: ${e.message}\nAnalyze again before retrying. On this browser, a matching retry can reuse verified chunks. If the final commit status is unclear, check the release before retrying.`,true)}
   finally{publishing=false;busy=false;controls()}
   return;
  }

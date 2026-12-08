@@ -249,7 +249,7 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
  if(byteEstimate>4500000)fail("Manifest transaction too large. Use quota-aware maintenance.");
  return {year:y,refreshUid,masterPlan:p,sourceRevision,migration,territoryRevision,territoryYear,transfers,unassigned,byteEstimate,oldRelease:rev(rs),users,parts,writes,reads,changedUsers,userChunks,masterChunks:parts.length-userChunks,needsRelease,ownRows,comparisonRows,removedDays,activeUnapproved,active:profiles.filter(x=>x.active).length,bytes:parts.reduce((a,c)=>a+c.part.length,0)};
 }
-export async function publishDaily({db,plan:p,assertAdmin,status}){
+export async function publishDaily({db,plan:p,assertAdmin,status,checkpoint=null}){
  assertAdmin();
  if(!p.writes)return {writes:0,verified:0};
  if(p.territoryReview&&!p.territoryReview.mapSize)fail("No current territories matched. Publication blocked.");
@@ -289,6 +289,9 @@ export async function publishDaily({db,plan:p,assertAdmin,status}){
   }
  const finalBytes=plans.reduce((n,x)=>n+x.byteEstimate,0)+(territoryData?encoder.encode(JSON.stringify(territoryData)).length:0);
  if(queued.length>450||finalBytes>4500000)fail("Atomic release is too large for safe publication. No data was written.");
+ // Use the real Firestore serializer as a second preflight. Never commit this batch.
+ const preflight=writeBatch(db);
+ for(const [method,ref,value] of queued)preflight[method](ref,value);
  const verifyOwnership=s=>{if(ownership&&rev(s)!==ownership.base)fail("Territory workbook changed. Analyze again.");};
  const verifySource=(ms,rs)=>{if(ownership?.source&&(rev(ms)!==ownership.source.master||rev(rs)!==ownership.source.release))fail("Latest published ownership source changed. Analyze again.");};
  const verify=async()=>{
@@ -303,19 +306,33 @@ export async function publishDaily({db,plan:p,assertAdmin,status}){
   }
  };
  await verify();
- let batch=writeBatch(db),count=0,weight=0,done=0;
- const flush=async()=>{if(!count)return;assertAdmin();await batch.commit();done+=count;status("Uploaded "+fmt(done)+"/"+fmt(parts.length)+" changed chunks.");batch=writeBatch(db);count=0;weight=0;};
- for(const c of parts){
+ const matches=(snap,c)=>{
+  const v=snap.data();
+  if(!snap.exists()||v.schema!==1||v.date!==c.date||v.hash!==c.hash||v.index!==c.index||!v.payload)return false;
+  const saved=v.payload.toUint8Array();
+  return saved.length===c.part.length&&saved.every((byte,i)=>byte===c.part[i]);
+ };
+ // Keep only a hash in browser storage. A checkpoint is a hint, not proof of a write.
+ const fingerprint=checkpoint&&parts.length?await hash(encoder.encode(JSON.stringify(parts.map(c=>c.ref.path??c.ref).sort()))):null;
+ let pending=parts;
+ if(fingerprint&&checkpoint.read()===fingerprint){
+  status("Checking previously uploaded chunks before resuming…");
+  const stored=await parallel(parts,10,async c=>{assertAdmin();return matches(await getDocFromServer(c.ref),c)});
+  pending=parts.filter((_,i)=>!stored[i]);
+ }
+ if(fingerprint)checkpoint.write(fingerprint);
+ const reused=parts.length-pending.length;
+ let batch=writeBatch(db),count=0,weight=0,uploaded=0,done=reused;
+ const flush=async()=>{if(!count)return;assertAdmin();await batch.commit();uploaded+=count;status("Uploaded "+fmt(uploaded)+"/"+fmt(pending.length)+" pending chunks.");batch=writeBatch(db);count=0;weight=0;};
+ for(const c of pending){
   if(count>=200||weight+c.part.length>1800000)await flush();
   batch.set(c.ref,{schema:1,date:c.date,hash:c.hash,index:c.index,payload:Bytes.fromUint8Array(c.part)});
   count++;weight+=c.part.length;
  }
  await flush();
- done=0;
- await parallel(parts,10,async c=>{
+ await parallel(pending,10,async c=>{
   assertAdmin();
-  const s=await getDocFromServer(c.ref),v=s.data();
-  if(!s.exists()||v.schema!==1||v.date!==c.date||v.hash!==c.hash||v.index!==c.index||!v.payload||await hash(v.payload.toUint8Array())!==await hash(c.part))fail("Changed chunk verification failed.");
+  if(!matches(await getDocFromServer(c.ref),c))fail("Changed chunk verification failed.");
   done++;if(done%50===0||done===parts.length)status("Verified "+fmt(done)+"/"+fmt(parts.length)+" changed chunks.");
  });
  await verify();
@@ -340,5 +357,6 @@ export async function publishDaily({db,plan:p,assertAdmin,status}){
   }
   for(const [method,ref,value] of queued)tx[method](ref,value);
  });
- return {writes:p.writes,verified:done,years:plans.map(x=>x.year)};
+ if(fingerprint&&checkpoint.read()===fingerprint)checkpoint.clear();
+ return {writes:queued.length+uploaded,reused,verified:done,years:plans.map(x=>x.year)};
 }
