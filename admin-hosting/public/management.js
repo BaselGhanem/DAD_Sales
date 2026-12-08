@@ -1,5 +1,5 @@
 import {OAUTH_CLIENT_ID} from "./oauth-config.js";
-import {passwordChangeTimes,passwordChangeDate} from "./password-tracking.js?v=20261206-password-tracking";
+import {passwordChangeTimes,passwordChangeDate,adminPasswordChangeList} from "./password-tracking.js?v=admin-password-list-1";
 import {mountPasswordShare} from "./password-share.js?v=3-copy-close";
 import {createApi,scopes,identityOf} from "./management-api.js";
 import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=20261206-password-tracking";
@@ -45,7 +45,7 @@ function controls(){
  const online=connected(),blocked=locked()||!!directoryIssue;
  sessionDisplay();
  $("connect").disabled=busy;$("disconnect").hidden=!online;$("disconnect").disabled=busy;
- $("registry").hidden=!online;$("refresh").disabled=busy;
+ $("registry").hidden=!online;$("refresh").disabled=busy;$("admin-password-list").disabled=busy||!online;
  $("create").disabled=busy||!online||blocked;$("hide-inactive").disabled=busy||!online||locked();
  $("apply").disabled=busy||editorFinished;$("operation").disabled=busy||editorFinished;$("cancel").disabled=busy;$("editor-close").disabled=busy;
  for(const b of $("rows").querySelectorAll("button"))b.disabled=busy||!online||blocked;
@@ -94,6 +94,20 @@ function render(){
  if(!shown.length)empty(rows,8,"No matching employees.");
  controls();
 }
+function showAdminPasswordChanges(){
+ if(busy||!connected())return;
+ const list=adminPasswordChangeList(profiles,requests),body=$("admin-password-rows");
+ body.replaceChildren();
+ $("admin-password-count").textContent=list.length+" "+(list.length===1?"account":"accounts")+" with a recorded admin change";
+ for(const item of list){
+  const tr=node("tr"),name=node("bdi",item.name),date=node("time",passwordChangeDate(item.time),"um-password-date");
+  date.dateTime=new Date(item.time).toISOString();
+  cells(tr,[name,item.id,labels[item.role]||item.role,chip(item.active?"active":"inactive"),date]);body.append(tr);
+ }
+ if(!list.length)empty(body,5,"No admin password changes recorded for existing accounts.");
+ $("admin-password-dialog").showModal();
+ $("admin-password-close").focus();
+}
 function renderRequests(){
  const body=$("requests"),filter=$("request-filter").value;
  body.replaceChildren();
@@ -134,7 +148,7 @@ async function hideNames(){
  }catch(e){status(e.message,"error");}finally{writing=false;busy=false;controls();}
 }
 function clearSecrets(){$("new-password").value=$("confirm-password").value="";$("show-password").checked=false;$("new-password").type=$("confirm-password").type="password";}
-function disconnect(message="Disconnected. Authorize Google to manage accounts."){passwordShare.hide();authorization=null;expires=0;profiles=[];selected=null;lock=null;directory=[];requests=[];directoryIssue="";clearSecrets();if($("confirmation").open)$("confirmation").close();if($("editor").open)$("editor").close();for(const id of ["rows","requests","metrics","current-profile"])$(id).replaceChildren();controls();status(message);}
+function disconnect(message="Disconnected. Authorize Google to manage accounts."){passwordShare.hide();authorization=null;expires=0;profiles=[];selected=null;lock=null;directory=[];requests=[];directoryIssue="";passwordDates=new Map();clearSecrets();if($("admin-password-dialog").open)$("admin-password-dialog").close();$("admin-password-count").textContent="";$("admin-password-rows").replaceChildren();if($("confirmation").open)$("confirmation").close();if($("editor").open)$("editor").close();for(const id of ["rows","requests","metrics","current-profile"])$(id).replaceChildren();controls();status(message);}
 function updateEditor(){
  const op=$("operation").value,profile=["create","edit","replace"].includes(op),password=["create","replace","password"].includes(op);
  $("impact").textContent=operations[op][1];$("impact").hidden=op==="password";$("profile-fields").hidden=!profile;$("password-fields").hidden=!password;
@@ -185,6 +199,9 @@ $("connect").addEventListener("click",()=>{
   client.requestAccessToken({prompt:""});
  }catch(e){busy=false;disconnect();status("Could not open the Google authorization window.","error");}
 });
+$("admin-password-list").addEventListener("click",showAdminPasswordChanges);
+$("admin-password-close").addEventListener("click",()=>$("admin-password-dialog").close());
+$("admin-password-dialog").addEventListener("close",()=>{$("admin-password-count").textContent="";$("admin-password-rows").replaceChildren()});
 $("disconnect").addEventListener("click",()=>{if(!busy){if(workspace())workspace().signOut();else disconnect();}});
 $("refresh").addEventListener("click",async()=>{if(busy)return;busy=true;controls();try{await refresh();}catch(e){status(e.message,"error");}finally{busy=false;controls();}});
 $("create").onclick=()=>open(null);$("search").addEventListener("input",render);for(const id of employeeFilterIds)$(id).addEventListener("change",render);$("clear-filters").onclick=()=>{for(const id of ["search",...employeeFilterIds])$(id).value="";render();};$("request-filter").addEventListener("change",renderRequests);$("hide-inactive").onclick=hideNames;

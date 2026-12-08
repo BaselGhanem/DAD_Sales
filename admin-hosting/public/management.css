@@ -47,3 +47,15 @@ svg text{font-family:var(--dad-body-font)!important}
 @media(max-width:560px){.employee-editor-body #password-fields:not([hidden]){grid-template-columns:1fr}.employee-editor-footer{padding-top:9px}.employee-editor-share small{flex-basis:100%}}
 
 .um-filters input,.um-filters select{width:100%;min-width:0}.um-password-date{white-space:nowrap;font-variant-numeric:tabular-nums}
+
+.um-password-history{border-color:#b6dfd9;color:#0f625e;background:#eff9f7}
+.um-password-history:hover{background:#dcf2ee}
+dialog.um-password-dialog{width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 28px);padding:0}
+.um-password-dialog-inner{padding:20px;min-width:0}
+.um-password-dialog-inner h2{margin:3px 0 0}
+.um-password-dialog-inner p{margin:6px 0;color:#495f69}
+.um-password-count{font-size:.82rem;font-weight:750}
+.um-password-history-table{margin-top:9px;max-height:62vh;overflow:auto}
+.um-password-history-table th{position:sticky;top:0;z-index:1}
+.um-password-history-table td:first-child{font-weight:710}
+@media(max-width:600px){.um-password-dialog-inner{padding:12px}.um-password-history-table table{min-width:470px}}
