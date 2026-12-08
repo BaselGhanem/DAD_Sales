@@ -134,12 +134,15 @@ export async function analyzeWorkbookRelease({db,parsed,masterPlan,assertAdmin,s
   fail("No current territories could be matched to representative accounts in "+sourceYear+". Nothing can be published from this preview. Check the latest Up.xlsx.");
  }
  const pointerUpdate=ownership?.revision!==prior?.revision?ownership:null;
- const historical=yearsToRedistribute({incomingYear:parsed.year,sourceYear:ownership.year,territoryRevision:ownership.assignmentRevision,releases:catalogReleases.map(d=>({year:d.year,masterRevision:d.masterRevision,assignedAt:d.release?.territoryRevision,sourceRevision:d.release?.sourceRevision}))});
+ // Daily releases can maintain an already published archive, never publish a staged archive for the first time.
+ const isPublishedArchive=d=>d.release?.schema===1&&d.release.year===d.year&&!!d.release.revision&&d.release.sourceRevision===d.masterRevision;
+ const deferred=catalogReleases.filter(d=>d.year<parsed.year&&!isPublishedArchive(d)).map(d=>d.year).sort();
+ const historical=yearsToRedistribute({incomingYear:parsed.year,sourceYear:ownership.year,territoryRevision:ownership.assignmentRevision,releases:catalogReleases.filter(isPublishedArchive).map(d=>({year:d.year,masterRevision:d.masterRevision,assignedAt:d.release.territoryRevision,sourceRevision:d.release.sourceRevision}))});
  const daily=await analyzeDaily({db,parsed,masterPlan,assertAdmin,status,territoryChange,ownership});
  // This analysis of earlier years never changes their source/master file.
  const archives=[];
  for(const year of historical){
-  const saved=await readSavedSales({db,year,assertAdmin,status,allowStaged:true});archiveReads+=saved.reads;
+  const saved=await readSavedSales({db,year,assertAdmin,status});archiveReads+=saved.reads;
   const old=await analyzeDaily({db,parsed:saved.parsed,masterPlan:saved.masterPlan,assertAdmin,status,ownership});
   if(old.writes)archives.push(old);
  }
@@ -148,7 +151,7 @@ export async function analyzeWorkbookRelease({db,parsed,masterPlan,assertAdmin,s
  const years=[daily,...archives],wideWrites=years.reduce((n,x)=>n+x.writes,0)+Number(!!pointerUpdate);
  return {...daily,yearWrites:daily.writes,writes:wideWrites,reads:years.reduce((n,x)=>n+x.reads,0)+archiveReads+catalogReleases.length*2+profiles.length+2,
   archives,territoryGuard:{base:prior?.revision??null,update:pointerUpdate,source},
-  territoryReview:{sourceYear,carried,unresolved,archives:archives.map(x=>x.year),changes:years.map(x=>({year:x.year,transfers:x.transfers,unassigned:x.unassigned})),mapSize:ownership.entries.length},
+  territoryReview:{sourceYear,carried,unresolved,deferred,archives:archives.map(x=>x.year),changes:years.map(x=>({year:x.year,transfers:x.transfers,unassigned:x.unassigned})),mapSize:ownership.entries.length},
   userChunks:years.reduce((n,x)=>n+x.userChunks,0),masterChunks:years.reduce((n,x)=>n+x.masterChunks,0),bytes:years.reduce((n,x)=>n+x.bytes,0),
   changedUsers:years.reduce((n,x)=>n+x.changedUsers,0),removedDays:years.reduce((n,x)=>n+x.removedDays,0)};
 }

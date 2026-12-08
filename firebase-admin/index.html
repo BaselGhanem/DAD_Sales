@@ -69,7 +69,7 @@
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,linkWithPopup} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {analyzeWorkbookRelease,analyzeLatestTerritories,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261207-latest-up-only";
+import {analyzeWorkbookRelease,analyzeLatestTerritories,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261208-staged-archive-guard";
 import {adminGoogle,googleAdminError} from "./admin-google.js?v=20261206";
 import {safeReturn, adminLogout, protectBackNavigation} from "./admin-session.js?v=6";
 import {premiumConfirm} from "../premium-dialog.js?v=1";
@@ -233,6 +233,10 @@ function showHistory(review){
  const line=document.createElement("p");
  line.textContent=`Ownership workbook: ${review.sourceYear} · Territories mapped: ${fmt(review.mapSize)}${review.carried?` · Kept last assignment for ${fmt(review.carried)} territories absent from this workbook`:""} · Historical releases: ${review.archives.join(", ")||"No additional years to update"}`;
  area.append(line);
+ if(review.deferred?.length){
+  const skip=document.createElement("p");skip.className="muted";
+  skip.textContent=`Historical years not included: ${review.deferred.join(", ")}. A staged archive needs its own first publication.`;area.append(skip);
+ }
  const changes=review.changes.flatMap(y=>y.transfers.map(t=>({...t,year:y.year})));
  if(changes.length){
   line.textContent+=` · ${fmt(changes.reduce((n,x)=>n+x.rows,0))} transactions assigned to the current representative`;
