@@ -76,13 +76,20 @@ async function readSavedSales({db,year:y,assertAdmin,status,allowStaged=false}){
  const masterPlan={year:y,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,base:m.revision,days:m.days,changes:[],unchanged:dates.length,bytes:0,writes:0,sourceBytes:m.sourceBytes??0,savedRelease:rev(rs)};
  return {masterPlan,parsed:{year:y,map:new Map(result.map(([date,rows])=>[date,rows]))},reads:2+result.reduce((n,[,,chunks])=>n+chunks,0)};
 }
+// Keep ordered [territory, owner] pairs in memory for hashing/lookup only.
+function territoryDocument(ownership){
+ const {entries,...fields}=ownership;
+ const data={...fields,entries:entries.map(([key,owner])=>({key,owner}))};
+ if(encoder.encode(JSON.stringify(data)).length>700000)fail("Territory map exceeds storage size limits. No data was written.");
+ return data;
+}
 async function getTerritoryPointer(db){
  const snap=await getDocFromServer(territoryPointer(db)),d=snap.data();
  if(!snap.exists())return null;
  if(d.schema!==1||!/^20\d{2}$/.test(d.year)||!/^[a-f0-9]{64}$/.test(d.assignmentRevision)||typeof d.revision!=="string"||
-    !Array.isArray(d.entries)||d.entries.length>5000||d.entries.some(x=>!Array.isArray(x)||x.length!==2||!x.every(t=>typeof t==="string")))
+    !Array.isArray(d.entries)||d.entries.length>5000||d.entries.some(x=>!x||Array.isArray(x)||typeof x.key!=="string"||typeof x.owner!=="string"))
   fail("Invalid current territory workbook. No update was prepared.");
- return d;
+ return {...d,entries:d.entries.map(({key,owner})=>[key,owner])};
 }
 export async function analyzePublishedSupervisor({db,year,territoryChange,assertAdmin,status}){
  if(!territoryChange)fail("Choose a supervisor assignment.");
@@ -249,9 +256,39 @@ export async function publishDaily({db,plan:p,assertAdmin,status}){
  if(p.writes>15000)fail("Combined write estimate exceeds 15,000. Do not publish without a quota-aware plan.");
  const plans=[p,...(p.archives||[])],ownership=p.territoryGuard;
  const lock=doc(db,"system","account-operations-lock"),parts=plans.flatMap(x=>x.parts);
- const finalWrites=p.writes-parts.length;
- const finalBytes=plans.reduce((n,x)=>n+x.byteEstimate,0)+(ownership?.update?encoder.encode(JSON.stringify(ownership.update)).length:0);
- if(finalWrites>450||finalBytes>4500000)fail("Atomic release is too large for safe publication. No data was written.");
+ const revision=crypto.randomUUID(),queued=[];
+ const territoryData=ownership?.update?territoryDocument(ownership.update):null;
+ const queue=(method,ref,value)=>{
+  // Catch unsupported nested arrays in any final document before staging chunks.
+  function check(node,inArray=false){
+   if(Array.isArray(node)){
+    if(inArray)fail("Invalid release document: nested arrays. No data was written.");
+    node.forEach(x=>check(x,true));
+   }else if(node&&Object.getPrototypeOf(node)===Object.prototype){
+    Object.values(node).forEach(x=>check(x));
+   }
+  }
+  check(value);
+  queued.push([method,ref,value]);
+ };
+  if(p.migration){
+   const {before,after}=p.migration;
+   queue("update",profile(db,after.uid),{team:after.team,teams:after.teams,scopeVersion:after.scopeVersion,territoryScopeUpdatedAt:serverTimestamp()});
+   queue("set",doc(db,"auditLogs","territory-"+revision),{schema:1,operation:"custom-supervisor-scope",scopeMode:p.migration.mode,targetUid:after.uid,year:p.year,previousVersion:before.scopeVersion,scopeVersion:after.scopeVersion,recordedAt:serverTimestamp()});
+  }
+  if(territoryData)queue("set",territoryPointer(db),{...territoryData,publishedAt:serverTimestamp()});
+  for(const x of plans){
+   const {year:y,masterPlan:m}=x;
+   if(m.changes.length)queue("set",master(db,y),{schema:1,columns:COLS,revision:x.sourceRevision,year:y,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:m.sourceBytes,publishedAt:serverTimestamp()});
+   const dates=Object.keys(m.days).sort();
+   for(const u of x.users)if(u.changed)queue("set",manifest(db,u.u.uid,y),{schema:1,columns:["scopeFlag",...COLS],year:y,revision,sourceRevision:x.sourceRevision,scope:scopeKey(u.u),accessScope:accessScope(u.u),hierarchy:u.hierarchy,days:u.days,earliest:dates[0],latest:dates.at(-1),ownRows:u.ownCount,comparisonRows:u.compareCount,...(u.opportunityComparison?{opportunityComparison:u.opportunityComparison}:{}),publishedAt:serverTimestamp()});
+   if(x.needsRelease)queue("set",release(db,y),{schema:1,year:y,revision,sourceRevision:x.sourceRevision,accounts:x.users.length,
+    ...(x.territoryRevision?{territoryRevision:x.territoryRevision,territorySourceYear:x.territoryYear}:{}),
+    changedChunks:x.parts.length-x.masterPlan.changes.reduce((n,c)=>n+c.chunks.length,0),
+    masterChangedChunks:x.masterPlan.changes.reduce((n,c)=>n+c.chunks.length,0),estimatedWrites:x.yearWrites??x.writes,publishedAt:serverTimestamp()});
+  }
+ const finalBytes=plans.reduce((n,x)=>n+x.byteEstimate,0)+(territoryData?encoder.encode(JSON.stringify(territoryData)).length:0);
+ if(queued.length>450||finalBytes>4500000)fail("Atomic release is too large for safe publication. No data was written.");
  const verifyOwnership=s=>{if(ownership&&rev(s)!==ownership.base)fail("Territory workbook changed. Analyze again.");};
  const verifySource=(ms,rs)=>{if(ownership?.source&&(rev(ms)!==ownership.source.master||rev(rs)!==ownership.source.release))fail("Latest published ownership source changed. Analyze again.");};
  const verify=async()=>{
@@ -283,7 +320,6 @@ export async function publishDaily({db,plan:p,assertAdmin,status}){
  });
  await verify();
  status("Committing all affected years together…");
- const revision=crypto.randomUUID();
  await runTransaction(db,async tx=>{
   assertAdmin();
   const [states,accountLock,ownerSnap,sourceSnaps,profileSnaps,employeeSnaps]=await Promise.all([
@@ -302,22 +338,7 @@ export async function publishDaily({db,plan:p,assertAdmin,status}){
    if(rev(ms)!==x.masterPlan.base||rev(rs)!==x.oldRelease)fail("Master or release changed for "+x.year+". Analyze again.");
    if(x.users.some((u,j)=>keys.get(u.u.uid)!==u.key||rev(employeeSnaps[i][j])!==u.oldRevision))fail("A profile or employee manifest changed. Analyze again.");
   }
-  if(p.migration){
-   const {before,after}=p.migration;
-   tx.update(profile(db,after.uid),{team:after.team,teams:after.teams,scopeVersion:after.scopeVersion,territoryScopeUpdatedAt:serverTimestamp()});
-   tx.set(doc(db,"auditLogs","territory-"+revision),{schema:1,operation:"custom-supervisor-scope",scopeMode:p.migration.mode,targetUid:after.uid,year:p.year,previousVersion:before.scopeVersion,scopeVersion:after.scopeVersion,recordedAt:serverTimestamp()});
-  }
-  if(ownership?.update)tx.set(territoryPointer(db),{...ownership.update,publishedAt:serverTimestamp()});
-  for(const x of plans){
-   const {year:y,masterPlan:m}=x;
-   if(m.changes.length)tx.set(master(db,y),{schema:1,columns:COLS,revision:x.sourceRevision,year:y,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:m.sourceBytes,publishedAt:serverTimestamp()});
-   const dates=Object.keys(m.days).sort();
-   for(const u of x.users)if(u.changed)tx.set(manifest(db,u.u.uid,y),{schema:1,columns:["scopeFlag",...COLS],year:y,revision,sourceRevision:x.sourceRevision,scope:scopeKey(u.u),accessScope:accessScope(u.u),hierarchy:u.hierarchy,days:u.days,earliest:dates[0],latest:dates.at(-1),ownRows:u.ownCount,comparisonRows:u.compareCount,...(u.opportunityComparison?{opportunityComparison:u.opportunityComparison}:{}),publishedAt:serverTimestamp()});
-   if(x.needsRelease)tx.set(release(db,y),{schema:1,year:y,revision,sourceRevision:x.sourceRevision,accounts:x.users.length,
-    ...(x.territoryRevision?{territoryRevision:x.territoryRevision,territorySourceYear:x.territoryYear}:{}),
-    changedChunks:x.parts.length-x.masterPlan.changes.reduce((n,c)=>n+c.chunks.length,0),
-    masterChangedChunks:x.masterPlan.changes.reduce((n,c)=>n+c.chunks.length,0),estimatedWrites:x.yearWrites??x.writes,publishedAt:serverTimestamp()});
-  }
+  for(const [method,ref,value] of queued)tx[method](ref,value);
  });
  return {writes:p.writes,verified:done,years:plans.map(x=>x.year)};
 }

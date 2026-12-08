@@ -7,11 +7,21 @@ const h=x=>createHash('sha256').update(x).digest('hex');
 const bytes=x=>({toUint8Array:()=>new Uint8Array(x)});
 const snap=(path)=>({id:path.split('/').at(-1),exists:()=>store.has(path),data:()=>store.get(path)});
 const read=async path=>{reads.set(path,(reads.get(path)||0)+1);return snap(path)};
+function firestoreSet(writes,path,value){
+ const validate=(x,inArray=false)=>{
+  if(Array.isArray(x)){
+   if(inArray)throw Error("Nested arrays are not supported (found in document "+path+")");
+   x.forEach(v=>validate(v,true));
+  }else if(x&&typeof x==='object')Object.values(x).forEach(v=>validate(v));
+ };
+ validate(value);
+ writes.push([path,value]);
+}
 globalThis.mockTerritoryFixture={
  doc:(_, ...segments)=>segments.join('/'), collection:(_, ...segments)=>segments.join('/'),
  getDocFromServer:read, getDocsFromServer:async root=>({docs:[...store.keys()].filter(p=>p.startsWith(root+'/')&&p.split('/').length===2).map(snap)}),
- writeBatch:()=>{const writes=[];return {set:(...x)=>writes.push(x),commit:async()=>{commits.push(writes);for(const [p,v] of writes)store.set(p,v)}}},
- runTransaction:async (_,f)=>{const writes=[];await f({get:read,set:(...x)=>writes.push(x),update:(p,v)=>writes.push([p,{...store.get(p),...v}])});commits.push(writes);for(const [p,v] of writes)store.set(p,v)},
+ writeBatch:()=>{const writes=[];return {set:(...x)=>firestoreSet(writes,...x),commit:async()=>{commits.push(writes);for(const [p,v] of writes)store.set(p,v)}}},
+ runTransaction:async (_,f)=>{const writes=[];await f({get:read,set:(...x)=>firestoreSet(writes,...x),update:(p,v)=>firestoreSet(writes,p,{...store.get(p),...v})});commits.push(writes);for(const [p,v] of writes)store.set(p,v)},
  Bytes:{fromUint8Array:bytes},serverTimestamp:()=>0
 };
 const fixed=new URL('../firebase-admin/daily-update.js',import.meta.url);
@@ -51,7 +61,14 @@ assert.deepEqual(release.territoryReview.archives,['2025']);
 assert.equal(release.territoryReview.changes[1].transfers[0].netSales,100);
 assert.equal(release.territoryReview.changes[1].transfers[0].from,'Retired MR');
 assert.equal(release.territoryReview.changes[1].transfers[0].to,'Omar');
+const invalid={...release,users:release.users.map(u=>({...u,hierarchy:{unsupported:[[1]]}}))};
+await assert.rejects(()=>publish(invalid),/nested arrays.*No data was written/);
+assert.equal(commits.length,0);
 await publish(release);
+assert.deepEqual(store.get('system/territory-workbook').entries,[
+ {key:'["gardens","mixif"]',owner:'Omar'},
+ {key:'["gardens","nova"]',owner:'Layla'},
+]);
 assert.equal(store.get('masterData/staging-2025'),originalMaster);
 assert.deepEqual(owned('omar','2025').map(r=>r[1]),['Omar','Omar']);
 assert.equal(owned('omar','2025').reduce((n,r)=>n+r[10],0),100);
