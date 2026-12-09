@@ -1,0 +1,25 @@
+    // Employee inboxes are private; only the administrator can publish.
+    function announcementEmployee(uid) {
+      let p = profile(uid);
+      return isOwner(uid) && p.uid == uid && p.active == true
+        && p.credentialsRotated == true
+        && p.get('passwordChangeRequired', false) == false
+        && p.credentialsValidAfter is int
+        && request.auth.token.auth_time >= p.credentialsValidAfter;
+    }
+    match /announcements/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /users/{uid}/announcements/{id} {
+      allow get, list: if isAdmin() || announcementEmployee(uid);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (announcementEmployee(uid)
+        && resource.data.confirmedAt == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenAt', 'confirmedAt'])
+        && ((resource.data.seenAt == null
+          && request.resource.data.seenAt == request.time
+          && request.resource.data.confirmedAt == null)
+          || (resource.data.seenAt is timestamp
+          && request.resource.data.seenAt == resource.data.seenAt
+          && request.resource.data.confirmedAt == request.time)));
+    }

@@ -1,0 +1,14 @@
+import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
+import {doc,getDoc,getDocs,query,collection,where,setDoc,updateDoc,serverTimestamp,Timestamp} from 'firebase/firestore';
+import {readFileSync} from 'node:fs';
+const e=await initializeTestEnvironment({projectId:'demo-dad-announcements',firestore:{host:'127.0.0.1',port:8765,rules:readFileSync(new URL('../firebase-admin/firestore.scope.draft.rules',import.meta.url),'utf8')}});
+const uid='dad-test',other='dad-other',id='a1', admin='BVvTHG5HYHVvhPIOt2lZsAwtgA32',now=Math.floor(Date.now()/1000);
+const p={uid,active:true,credentialsRotated:true,credentialsValidAfter:now-100,scopeVersion:1,passwordChangeRequired:false};
+const sample={title:'test',body:'test body',tone:'sales',delivery:'immediate',baselineRevision:null,createdAt:Timestamp.now(),seenAt:null,confirmedAt:null};
+await e.withSecurityRulesDisabled(async ctx=>{const db=ctx.firestore();await setDoc(doc(db,'users',uid),p);await setDoc(doc(db,'users',other),{...p,uid:other});});
+const a=e.authenticatedContext(admin,{auth_time:now}).firestore(),u=e.authenticatedContext(uid,{auth_time:now}).firestore(),s=e.authenticatedContext(other,{auth_time:now}).firestore(),stale=e.authenticatedContext(uid,{auth_time:now-200}).firestore(),n=e.unauthenticatedContext().firestore();
+const ref=db=>doc(db,'users',uid,'announcements',id);
+await assertSucceeds(setDoc(doc(a,'announcements',id),{recipients:[uid],title:'test'}));await assertSucceeds(setDoc(ref(a),sample));
+await assertSucceeds(getDocs(query(collection(u,'users',uid,'announcements'),where('confirmedAt','==',null))));
+await assertFails(getDoc(ref(s)));await assertFails(getDoc(ref(stale)));await assertFails(getDoc(ref(n)));await assertFails(getDoc(doc(u,'announcements',id)));
+await assertFails(updateDoc(ref(u),{confirmedAt:serverTimestamp()}));await assertFails(updateDoc(ref(u),{seenAt:Timestamp.fromMillis(1)}));await assertFails(updateDoc(ref(u),{title:'tampered'}));await assertSucceeds(updateDoc(ref(u),{seenAt:serverTimestamp()}));await assertFails(updateDoc(ref(u),{seenAt:serverTimestamp()}));await assertSucceeds(updateDoc(ref(u),{confirmedAt:serverTimestamp()}));await assertFails(updateDoc(ref(u),{confirmedAt:null}));await assertFails(updateDoc(ref(s),{confirmedAt:serverTimestamp()}));await assertSucceeds(getDoc(ref(a)));console.log('PASS: 15 announcement security checks');await e.cleanup();

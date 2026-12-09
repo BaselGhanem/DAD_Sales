@@ -6,7 +6,7 @@ const filters=Object.fromEntries(Object.keys(dimensions).map(k=>[k,new Set()]));
 const reducedLoaderMotion=matchMedia(`(prefers-reduced-motion: reduce)`).matches;
 let rows=[],latest,selectedYear,period=`month`,page=1,charts={},targetRows=[],session,user,comparisonMode;
 const years=new Map();
-let archivesForRefresh=[],bonusView;
+let archivesForRefresh=[],bonusView, afterLoad;
 const unavailableYears=[];
 const esc=s=>String(s??``).replace(/[&<>"']/g,c=>({[`&`]:`&amp;`,[`<`]:`&lt;`,[`>`]:`&gt;`,[`"`]:`&quot;`,[`'`]:`&#39;`})[c]);
 function setPeriod(value){
@@ -93,9 +93,10 @@ const previous=S.sum(S.subset(rows,previousFrom,previousTo,comparisonFilters).fi
 },previousFrom)>previousTo;$(`comparison`).className=``;if(!coverage){$(`comparison`).textContent=`Comparison unavailable for these dates.`}else if(previous<=0){$(`comparison`).textContent=`Change vs. ${annual?`same period last year`:`previous period`}: ${fmt(m.net-previous)}`}else{const change=(m.net-previous)/previous*100;$(`comparison`).textContent=`${change>=0?`+`:``}${fmt(change)}% vs. ${annual?`same period last year`:`previous period`}`;$(`comparison`).className=change>=0?`positive`:`negative`}$(`comparisonRange`).textContent=`${dateLabel(previousFrom)} — ${dateLabel(previousTo)}`;renderFilters();renderCharts(current);renderTargets();renderTable(current);bonusView?.render(current,{singleItem:filters.item.size===1})}
 try{
 if(typeof Chart===`undefined`)throw Error(`Unable to load page components. Check your connection and try again.`);
-const {loadEmployee,route,logout,monitorEmployee}=await import(`./source.js?v=20261207-opportunity-scope`);
+const {loadEmployee,route,logout,monitorEmployee,startEmployeeAnnouncements}=await import(`./source.js?v=20261209-announcements`);
 const preview=await loadEmployee(pageRole,p=>{if(p.phase===`account`){$(`loaderRepName`).textContent=p.name;$(`loadText`).textContent=`Preparing your sales dashboard`;}else $(`loadText`).textContent=p.downloadedDays?`Updating sales · ${p.downloadedDays} downloaded`:`Checking saved sales · ${p.done}/${p.total} days`;});
-user=preview.user;const accounts=preview.accounts,active=preview.active;
+user=preview.user;const accounts=preview.accounts,active=preview.active,latestRevision=preview.available[0]?.revision;
+afterLoad=()=>startEmployeeAnnouncements(user,latestRevision);
 if(active.rows.length===0&&active.opportunityRows.length===0){
  const dashboard=$(`dashboard`);dashboard.replaceChildren();
  const header=document.createElement(`header`),title=document.createElement(`div`),label=document.createElement(`small`),name=document.createElement(`h1`),signout=document.createElement(`button`);
@@ -103,7 +104,7 @@ if(active.rows.length===0&&active.opportunityRows.length===0){
  const panel=document.createElement(`section`);panel.className=`panel`;panel.style.marginTop=`24px`;
  const heading=document.createElement(`h2`),note=document.createElement(`p`);heading.textContent=`Your account is ready`;note.textContent=`No sales data is assigned to your account for ${active.year} yet. Your dashboard will become available when sales are published.`;panel.append(heading,note);
  if(preview.available.length>1){const select=document.createElement(`select`);select.setAttribute(`aria-label`,`Sales year`);for(const item of preview.available)select.add(new Option(item.year,item.year));select.value=active.year;select.onchange=()=>location.assign(route(user,select.value));panel.append(select);}
- dashboard.append(header,panel);dashboard.hidden=false;monitorEmployee(user,active.year,active.revision);
+ dashboard.append(header,panel);dashboard.hidden=false;monitorEmployee(user,active.year,active.revision,latestRevision);
  return;
 }
 latest=active.latest;selectedYear=active.year;const datasets=[active];years.set(selectedYear,{earliest:active.earliest,end:latest});
@@ -156,16 +157,13 @@ window.CustomerProfiles.init({
    matchesArea:row=>!selected.area.size||selected.area.has(row.area)
   };
  }
-});$(`dashboard`).hidden=false;setPeriod(`month`);monitorEmployee(user,active.year,active.revision);
+});$(`dashboard`).hidden=false;setPeriod(`month`);monitorEmployee(user,active.year,active.revision,latestRevision);
 }catch(error){$(`dashboard`).hidden=true;$(`error`).hidden=false;$(`errorText`).textContent=error.message||`Please try again.`}
 finally{
  await new Promise(resolve=>requestAnimationFrame(resolve));
  $(`loading`).classList.add(`out`);
  await new Promise(resolve=>setTimeout(resolve,reducedLoaderMotion?0:350));
  $(`loading`).hidden=true;
- if (!$(`dashboard`).hidden) {
-  
-
- }
+ if (!$(`dashboard`).hidden) afterLoad?.();
 }
 })();

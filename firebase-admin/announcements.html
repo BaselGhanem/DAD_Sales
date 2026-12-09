@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Sales Announcements | DAD Sales</title>
+<link rel="icon" href="../assets/dad-sales-icon-v2-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="../premium-dialog.css?v=1">
+<link rel="stylesheet" href="./announcements-admin.css?v=1">
+<link rel="stylesheet" href="../announcement-card.css?v=1">
+<script type="module" src="./announcements-admin.js?v=1"></script>
+</head>
+<body>
+<main class="da-shell">
+<header class="da-header"><a href="./">← Admin Center</a><span>DAD SALES / COMMUNICATIONS</span></header>
+<section class="da-hero"><div class="da-kicker">EMPLOYEE COMMUNICATIONS</div><h1>Sales Announcements</h1><p>Send a branded message and track its acknowledgment by account.</p></section>
+<p id="status" class="da-status" role="status">Checking administrator session…</p>
+<div id="workspace" hidden>
+<div class="da-grid">
+<section class="da-panel"><h2>Compose</h2>
+<form id="compose">
+<label for="title">Headline</label><input id="title" dir="auto" required maxlength="100" placeholder="e.g. Sales update complete">
+<label for="body">Message</label><textarea id="body" dir="auto" required maxlength="1500" rows="5" placeholder="Write your announcement in Arabic or English."></textarea>
+<div class="da-two">
+<div><label for="tone">Type</label><select id="tone"><option value="sales">Sales update</option><option value="notice">Notice</option><option value="important">Important</option></select></div>
+<div><label for="delivery">Delivery</label><select id="delivery"><option value="next-update">After next sales update</option><option value="immediate">At next dashboard check</option></select></div>
+<div><label for="role">Role</label><select id="role"><option value="">All roles</option></select></div>
+<div><label for="team">Team</label><select id="team"><option value="">All teams</option></select></div>
+</div>
+<p id="audience" class="da-muted" aria-live="polite"></p>
+<button id="publish" type="submit" disabled>Publish announcement</button>
+</form></section>
+<section class="da-panel"><div class="da-heading"><h2>Live preview</h2><div class="da-segment" role="group" aria-label="Preview size"><button type="button" id="desktop" aria-pressed="true">Laptop</button><button type="button" id="mobile" aria-pressed="false">Mobile</button></div></div>
+<div id="preview" class="da-preview" inert></div>
+<p class="da-muted">Employees see only the confirmation button.</p></section>
+</div>
+<section class="da-panel da-history">
+<div class="da-heading"><h2>History & acknowledgments</h2><button id="reload" type="button" class="da-secondary">Refresh history</button></div>
+<label for="history">Published announcement</label><select id="history"><option value="">Select an announcement</option></select>
+<div id="report" hidden>
+<p id="report-summary" class="da-summary"></p>
+<div class="da-report-filters">
+<div><label for="report-role">Role</label><select id="report-role"></select></div>
+<div><label for="report-team">Team</label><select id="report-team"></select></div>
+<div><label for="report-supervisor">Supervisor</label><select id="report-supervisor"></select></div>
+</div>
+<div class="da-table"><table aria-label="Employee acknowledgment status"><thead><tr><th scope="col">Account</th><th scope="col">Role / Team</th><th scope="col">Status</th><th scope="col">Shown · Amman</th><th scope="col">Confirmed · Amman</th></tr></thead><tbody id="report-rows"></tbody></table></div>
+</div>
+</section>
+</div>
+</main>
+</body>
+</html>

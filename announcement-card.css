@@ -1,0 +1,34 @@
+/* Scoped to the announcement only: employee dashboard styles are untouched. */
+dialog.dad-ann-modal{box-sizing:border-box;position:fixed;inset:0;width:min(540px,calc(100% - 28px));max-width:none;max-height:calc(100% - 28px);max-height:calc(100dvh - 28px);margin:auto;padding:0;border:0;border-radius:24px;background:#fff;box-shadow:0 32px 100px #031f28a6;overscroll-behavior:contain;overflow:auto;}
+dialog.dad-ann-modal.dad-ann-covered,dialog.dad-ann-modal.dad-ann-covered::backdrop{visibility:hidden}
+dialog.dad-ann-modal[open]{animation:dad-ann-enter .34s cubic-bezier(.2,.78,.26,1) both}
+dialog.dad-ann-modal::backdrop{background:#08252cd1;backdrop-filter:blur(6px)}
+@keyframes dad-ann-enter{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+.dad-ann-card,.dad-ann-card *{box-sizing:border-box}
+.dad-ann-card{--ann-ink:#10383d;--ann-teal:#08676a;--ann-night:#092c35;--ann-glow:#77e0d3;position:relative;isolation:isolate;overflow:hidden;border-radius:24px;background:#fff;color:var(--ann-ink);font:400 16px/1.6 Almarai,"Segoe UI",Arial,sans-serif;text-align:start;}
+.dad-ann-card[data-tone="notice"]{--ann-night:#0a293d;--ann-teal:#145d70;--ann-glow:#8bd8ed}
+.dad-ann-card[data-tone="important"]{--ann-night:#342324;--ann-teal:#82532d;--ann-glow:#ffd399}
+.dad-ann-card .dad-ann-hero{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:16px;min-height:142px;padding:23px 30px 26px;overflow:hidden;background:radial-gradient(ellipse at 85% -5%,var(--ann-teal),transparent 72%),linear-gradient(115deg,var(--ann-night),var(--ann-teal));color:#fff;border-bottom:3px solid var(--ann-glow)}
+.dad-ann-card .dad-ann-hero::after{position:absolute;content:"";inset:0;background:repeating-linear-gradient(125deg,transparent 0 16px,#ffffff08 16px 17px);pointer-events:none;mask-image:linear-gradient(90deg,transparent,#000)}
+.dad-ann-card .dad-ann-brand{position:relative;z-index:1;display:flex;align-items:center;gap:10px;color:#fff;font:800 14px/1 Almarai,"Segoe UI",Arial,sans-serif;letter-spacing:.16em;}
+.dad-ann-card .dad-ann-logo{display:block;width:40px;height:40px;border-radius:11px;box-shadow:0 0 0 1px #ffffff42,0 4px 20px #051d2860}
+.dad-ann-card .dad-ann-kicker{position:relative;z-index:1;display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:6px 10px;border:1px solid #ffffff40;border-radius:100px;background:#03222b43;color:#fff;font-weight:800;font-size:11px;letter-spacing:.12em;line-height:1.3;}
+.dad-ann-card .dad-ann-kicker::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ann-glow);box-shadow:0 0 10px var(--ann-glow)}
+.dad-ann-card[dir="rtl"] .dad-ann-kicker{letter-spacing:0}
+.dad-ann-card .dad-ann-art{position:absolute;inset-block-start:-8px;inset-inline-end:11px;width:172px;color:var(--ann-glow);pointer-events:none}
+.dad-ann-card .dad-ann-art svg{display:block;width:100%;height:auto}
+.dad-ann-card .dad-ann-content{padding:25px 30px 24px;}
+.dad-ann-card .dad-ann-title{margin:0 0 10px;color:var(--ann-ink);font-size:clamp(24px,4.4vw,36px);line-height:1.24;font-weight:800;overflow-wrap:anywhere;}
+.dad-ann-card .dad-ann-copy{margin:0;color:#38575d;font-size:16px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.dad-ann-card .dad-ann-status{margin:12px 0 0;color:#8d3427;font-size:14px;line-height:1.45;}
+.dad-ann-card .dad-ann-footer{display:grid;gap:12px;margin-top:23px;border-top:1px solid #e4eeed;padding:17px 0 0;background:none;text-align:center}
+.dad-ann-card .dad-ann-button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:49px;width:100%;margin:0;padding:11px 18px;border:0;border-radius:12px;background:#09696a;color:#fff;font:800 15px/1.2 Almarai,"Segoe UI",Arial,sans-serif;cursor:pointer;box-shadow:0 7px 18px #09696a2d;transition:background .16s,transform .16s;}
+.dad-ann-card .dad-ann-button:hover{background:#075354;transform:translateY(-1px)}
+.dad-ann-card .dad-ann-button:active{transform:none}
+.dad-ann-card .dad-ann-button:focus-visible{outline:3px solid #0f7679;outline-offset:3px}
+.dad-ann-card .dad-ann-button:disabled{opacity:.7;cursor:wait;transform:none}
+.dad-ann-card .dad-ann-check{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:#ffffff29;line-height:1;font-family:system-ui,sans-serif}
+.dad-ann-card .dad-ann-footer small{color:#527075;font-size:11px}
+@media(max-width:480px){dialog.dad-ann-modal,.dad-ann-card{border-radius:19px}}
+@media(max-width:480px){.dad-ann-card .dad-ann-hero{padding:18px 20px 19px;min-height:122px;gap:12px}.dad-ann-card .dad-ann-content{padding:20px}.dad-ann-card .dad-ann-art{width:140px;inset-inline-end:4px}}
+@media(prefers-reduced-motion:reduce){dialog.dad-ann-modal[open]{animation:none}.dad-ann-card .dad-ann-button{transition:none}}
