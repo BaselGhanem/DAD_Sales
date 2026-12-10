@@ -64,7 +64,14 @@
       return node;
     };
     dashboard.querySelector(":scope > nav.presets")?.append(tab());
-    dashboard.querySelector(":scope > .mobile-nav")?.append(tab());
+    const mobileNav=dashboard.querySelector(":scope > .mobile-nav");
+    if(mobileNav){
+      const salesTab=button("Sales","ol-mobile-sales",null,"Sales dashboard");
+      salesTab.dataset.tab="sales";salesTab.setAttribute("aria-controls","salesView");
+      salesTab.setAttribute("aria-pressed","false");
+      mobileNav.prepend(salesTab);
+      mobileNav.append(tab());
+    }
     const section=$("section","old-layout");section.id="oldLayout";section.hidden=true;section.setAttribute("aria-label","Old Layout");
     sales.after(section);
     const gate=$("div","ol-rotate");

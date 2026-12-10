@@ -175,3 +175,17 @@
 #oldLayout .ol-rotate-action {min-height:44px;padding-inline:24px;margin-top:8px}
 #oldLayout .ol-rotate-status {max-width:360px;margin:9px auto 0;color:var(--ol-muted);font-size:.82rem}
 #oldLayout .ol-unlock-rotate {min-height:34px}
+
+/* Old Layout alone uses one bottom navigation bar on phones. */
+#dashboard > .mobile-nav > .ol-mobile-sales {display:none!important}
+#dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > :is(nav.presets,footer),
+#dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > header > div:first-child > small,
+#dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > .mobile-nav > [data-section] {
+  display:none!important;
+}
+#dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > .mobile-nav {
+  display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;
+}
+#dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > .mobile-nav > .ol-mobile-sales {
+  display:block!important;
+}
