@@ -135,7 +135,7 @@
   #oldLayout .ol-arrow {min-width:42px;min-height:42px}
 }
 @media(max-width:680px) {
-  #dashboard .mobile-nav:has([data-tab="old-layout"]) {grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  #dashboard .mobile-nav:has([data-tab="old-layout"]) {grid-template-columns:repeat(4,minmax(0,1fr))!important}
 }
 @media(max-width:680px) {
   #dashboard .mobile-nav:has([data-section="overview"]):has([data-tab="old-layout"]) {grid-template-columns:repeat(4,minmax(0,1fr))!important}
@@ -177,7 +177,7 @@
 #oldLayout .ol-unlock-rotate {min-height:34px}
 
 /* Old Layout alone uses one bottom navigation bar on phones. */
-#dashboard > .mobile-nav > .ol-mobile-sales {display:none!important}
+#dashboard > .mobile-nav:has([data-section="overview"]) > .ol-mobile-sales {display:none!important}
 #dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > :is(nav.presets,footer),
 #dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > header > div:first-child > small,
 #dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > .mobile-nav > [data-section] {
@@ -186,6 +186,6 @@
 #dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > .mobile-nav {
   display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;
 }
-#dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > .mobile-nav > .ol-mobile-sales {
+#dashboard:has(> #oldLayout[data-ol-handheld]:not([hidden])) > .mobile-nav:has([data-section="overview"]) > .ol-mobile-sales {
   display:block!important;
 }

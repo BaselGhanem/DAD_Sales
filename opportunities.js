@@ -203,13 +203,8 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
   if (comparison) comparison.hidden = !isComparison;
   for (const button of tabs) setSelected(button, button.dataset.tab === name);
   for (const button of mobileButtons) {
-   const selected = isSales ? button.dataset.section === section : button.dataset.tab === name;
+   const selected = isSales ? button.dataset.section === section || (button.dataset.tab === `sales` && section === `overview`) : button.dataset.tab === name;
    setSelected(button, selected);
-  }
-  if (oldLayout && (isOldLayout || location.hash === `#old-layout`)) {
-   const url = new URL(location.href);
-   url.hash = isOldLayout ? `old-layout` : ``;
-   if (url.href !== location.href) history.replaceState(history.state,``,url.href);
   }
   if (isOldLayout) oldLayout.dispatchEvent(new Event(`old-layout-open`));
   else if (isComparison) comparison.dispatchEvent(new Event(`target-view-open`));
@@ -230,7 +225,16 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
    $(section)?.scrollIntoView({behavior, block: `start`});
   });
  }
- showView(oldLayout && location.hash === `#old-layout` ? `old-layout` : comparison && location.hash === `#sales-vs-target` ? `sales-target` : `sales`);
+ // An in-app year switch can use a one-shot link; ordinary tabs never become a saved start page.
+ const oneShot = new URL(location.href);
+ const keepOldLayout = oneShot.searchParams.get(`_dad_view`) === `old-layout`;
+ if (keepOldLayout || [`#old-layout`,`#sales-vs-target`].includes(oneShot.hash)) {
+  oneShot.searchParams.delete(`_dad_view`);
+  if ([`#old-layout`,`#sales-vs-target`].includes(oneShot.hash)) oneShot.hash=``;
+  history.replaceState(history.state,``,oneShot.href);
+ }
+ showView(keepOldLayout && oldLayout ? `old-layout` : `sales`);
+ window.addEventListener(`pageshow`,event=>{if(event.persisted)showView(`sales`);});
  return customer=>{
   const result=current.find(entry=>entry.customer===customer);
   if(!profileContext||!result)return null;
