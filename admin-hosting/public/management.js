@@ -1,8 +1,8 @@
 import {OAUTH_CLIENT_ID} from "./oauth-config.js";
 import {passwordChangeTimes,passwordChangeDate,adminPasswordChangeList} from "./password-tracking.js?v=admin-password-list-1";
 import {mountPasswordShare} from "./password-share.js?v=3-copy-close";
-import {createApi,scopes,identityOf} from "./management-api.js";
-import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=20261206-password-tracking";
+import {createApi,scopes,identityOf} from "./management-api.js?v=reset-recovery-1";
+import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=reset-recovery-1";
 const $=id=>document.getElementById(id),origin="https://dad-sales-50d3a.web.app";
 const passwordShare=mountPasswordShare($,{onCopied:()=>status("تم نسخ رسالة الموظف.","pass")});
 let editorFinished=false;
@@ -252,3 +252,4 @@ if(bridged){
    .finally(()=>{busy=false;controls()});
  }
 }
+

@@ -37,7 +37,7 @@ export function createApi(getAuthorization){
   const auth=getAuthorization();invariant(auth,"Google authorization expired. Authorize again.");
   const response=await fetch(u.href,{method:body===undefined?"GET":"POST",headers:{Authorization:"Bearer "+auth,...(body===undefined?{}:{"Content-Type":"application/json"})},body:body===undefined?undefined:JSON.stringify(body),cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(25000)});
   if(missing&&response.status===404)return null;
-  invariant(response.ok,label+" failed (HTTP "+response.status+").");
+  if(!response.ok){const e=new Error(label+" failed (HTTP "+response.status+").");e.httpStatus=response.status;e.apiLabel=label;throw e;}
   return response.json();
  }
  async function get(path,missing=false){return call(firestore+"/"+path,{missing,label:"Registry read"});}
@@ -56,7 +56,7 @@ export function createApi(getAuthorization){
   const ident=identityOf(id),response=await call(identity+"/accounts:lookup",{body:{localId:[ident.uid]},label:"Authentication lookup"});
   const users=response.users||[];if(!users.length)return null;
   invariant(users.length===1&&users[0].localId===ident.uid&&users[0].email===ident.email,"Authentication identity mismatch.");
-  return {uid:ident.uid,disabled:users[0].disabled===true,validSince:Number(users[0].validSince||0)};
+  return {uid:ident.uid,disabled:users[0].disabled===true,validSince:Number(users[0].validSince||0),passwordUpdatedAt:Number(users[0].passwordUpdatedAt||0)};
  }
  async function provision(id,name,initialPassword){
   const ident=identityOf(id);
@@ -87,3 +87,4 @@ export function createApi(getAuthorization){
  }
  return {get,list,commit,lookup,provision,change,remove,pendingFirstPasswords,verifyAdminAccess};
 }
+

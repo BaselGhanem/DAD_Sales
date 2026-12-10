@@ -1,4 +1,4 @@
-import {data,write,verify,erase,identityOf,roles,equal} from "./management-api.js";
+import {data,write,verify,erase,identityOf,roles,equal} from "./management-api.js?v=reset-recovery-1";
 const lockPath="system/account-operations-lock",dirPath="loginDirectory/accounts",queue="system/user-management/requests";
 const need=(condition,message)=>{if(!condition)throw Error(message);};
 const profilePath=id=>"users/"+identityOf(id).uid;
@@ -93,7 +93,10 @@ function sessionCutoff(p,doc,account){
 async function until(t){await new Promise(resolve=>setTimeout(resolve,Math.max(0,t*1000-Date.now()+100)));}
 const previous=p=>p?{...scope(p),active:p.active,salesYears:approved(p)}:null;
 const operationNotes=Object.freeze({create:"Account created by administrator",edit:"Profile updated by administrator",replace:"Employee replaced by administrator",delete:"Account deleted by administrator",password:"Password set by administrator",activate:"Access activated by administrator",suspend:"Access suspended by administrator"});
-export async function perform(api,{operation,id,input,password,expected},progress=()=>{}){
+export const samePasswordState=(before,after)=>!!before&&!!after&&
+ before.uid===after.uid&&before.passwordUpdatedAt>0&&before.passwordUpdatedAt===after.passwordUpdatedAt&&
+ before.validSince===after.validSince&&before.disabled===after.disabled;
+ export async function perform(api,{operation,id,input,password,expected},progress=()=>{}){
  need(Object.hasOwn(operationNotes,operation),"Invalid operation.");
  const reason=operationNotes[operation];
  const identity=identityOf(id),uid=identity.uid,path=profilePath(id);
@@ -133,12 +136,13 @@ export async function perform(api,{operation,id,input,password,expected},progres
  const initial=creating?{uid,id,...proposed,active:false,scopeVersion:1,credentialsRotated:false,credentialsValidAfter:0,salesYears:[]}:null;
  const kind={create:"create",edit:"profile-edit-direct",replace:"replace",delete:"delete",password:"password-direct",activate:"reactivate",suspend:"deactivate"}[operation];
  const journal={schema:1,operation:kind,status:"executing",targetUid:uid,targetId:id,targetName:proposed?.name||p.name,previous:previous(p),proposed,reason,requestedBy:"google-oauth-admin",runner:"isolated-oauth-web"};
- let attempted=false;
+ let attempted=false,phase="lock",locked=null;
  try{
   progress("Locking account access and recording the request…");
   attempted=true;
   await api.commit([write(lockPath,{schema:1,status:"executing",requestId,targetUid:uid},lock,["startedAt"]),write(requestPath,journal,null,["createdAt","startedAt"]),write(path,creating?initial:{active:false,...(reset||replacing?{credentialsRotated:false}:{})},originalDoc),write(dirPath,{accounts:lockedDirectory},dir)]);
-  const locked=await api.get(path),current=data(locked);
+  phase="verify-lock";
+  locked=await api.get(path);const current=data(locked);
   need(current.uid===uid&&current.active===false,"Account lock not verified.");
   let cutoff=sessionCutoff(current,locked,account),authState=account,values={},times=[];
   if(creating){
@@ -148,7 +152,9 @@ export async function perform(api,{operation,id,input,password,expected},progres
    values={credentialsRotated:true,credentialsValidAfter:cutoff};
   }else if(reset||replacing){
    progress("Updating password and invalidating older sessions…");
+   phase="authentication-update";
    authState=await api.change(id,{password,disableUser:true,validSince:String(cutoff),...(replacing?{displayName:proposed.name}:{})});password=null;
+   phase="verify-authentication";
    cutoff=Math.max(cutoff,authState.validSince);
    await until(cutoff);
    need(authState.disabled,"Password change lock not verified.");
@@ -178,6 +184,7 @@ export async function perform(api,{operation,id,input,password,expected},progres
   if(creating||replacing&&!autoActivate||suspending)need(authState.disabled,"The account must remain disabled.");
   if(reset)need(authState.disabled===account.disabled,"Original Authentication state was not preserved.");
   if(desiredActive)need(!authState.disabled,"Authentication is disabled.");
+  phase="finalize-registry";
   const [fresh,latestDir,latestLock,req]=await Promise.all([api.get(path),api.get(dirPath),api.get(lockPath),api.get(requestPath)]);
   need(fresh.updateTime===locked.updateTime&&data(latestLock).requestId===requestId&&data(latestLock).status==="executing"&&data(req).status==="executing","Account changed during operation.");
   const currentEntries=data(latestDir).accounts;
@@ -199,7 +206,35 @@ export async function perform(api,{operation,id,input,password,expected},progres
   return {requestId,result,active:!!desiredActive};
  }catch(e){
   if(attempted){
-   try{const [l,r]=await Promise.all([api.get(lockPath,true),api.get(requestPath,true)]);if(l&&r&&data(l).requestId===requestId&&data(l).status==="executing"&&data(r).status==="executing")await api.commit([write(lockPath,{status:"needs_review"},l,["reviewRequiredAt"]),write(requestPath,{status:"needs_review",result:"Operation did not fully verify. Inspect Authentication, profile and directory before retrying."},r,["reviewRequiredAt"])]);}catch{}
+   let restored=false;
+   const http=Number.isInteger(e.httpStatus)?e.httpStatus:0;
+   // Only an explicit rejection, never a timeout or uncertain write, can auto-recover.
+   const rejected=phase==="authentication-update"&&e.apiLabel==="Authentication update"&&[400,401,403,404,422].includes(http);
+   if(reset&&locked&&rejected&&typeof p.credentialsRotated==="boolean"){
+    try{
+     const [actual,l,r,fresh,d]=await Promise.all([api.lookup(id),api.get(lockPath),api.get(requestPath),api.get(path),api.get(dirPath)]);
+     if(samePasswordState(account,actual)&&fresh.updateTime===locked.updateTime&&
+       data(fresh).uid===uid&&data(fresh).active===false&&data(fresh).credentialsRotated===false&&
+       data(l).requestId===requestId&&data(l).targetUid===uid&&data(l).status==="executing"&&
+       data(r).status==="executing"&&data(r).targetUid===uid&&data(r).operation==="password-direct"&&
+       equal(data(d).accounts,lockedDirectory)){
+      await api.commit([
+       write(path,{active:p.active,credentialsRotated:p.credentialsRotated},fresh),
+       write(dirPath,{accounts:entries},d),
+       write(requestPath,{status:"cancelled",result:"Password unchanged. Original employee access restored.",failurePhase:phase,failureHttpStatus:http},r,["recoveredAt"]),
+       write(lockPath,{status:"idle"},l,["completedAt"])
+      ]);
+      restored=true;
+     }
+    }catch{/* Keep manual review if recovery is not confirmed. */}
+   }
+   if(restored)throw Error("Password not changed. Original access restored and account management unlocked. Step: "+phase+" (HTTP "+http+").");
+   try{
+    const [l,r]=await Promise.all([api.get(lockPath,true),api.get(requestPath,true)]);
+    if(l&&r&&data(l).requestId===requestId&&data(l).status==="executing"&&data(r).status==="executing")
+     await api.commit([write(lockPath,{status:"needs_review"},l,["reviewRequiredAt"]),
+      write(requestPath,{status:"needs_review",result:"Operation did not fully verify. Inspect Authentication, profile and directory before retrying.",failurePhase:phase,failureHttpStatus:http},r,["reviewRequiredAt"])]);
+   }catch{}
    throw Error("REVIEW REQUIRED — do not retry automatically. Request "+requestId+". "+(e.message||"Account operation interrupted."));
   }
   throw e;
@@ -233,3 +268,4 @@ export async function hideInactiveNames(api){
  await api.commit([idleGuard(lock),...docs.map(verify),write(dirPath,{accounts:kept},dir),write(auditPath,{schema:1,operation:"hide-inactive-names",status:"completed",removed,actorUid:"google-oauth-admin",runner:"isolated-oauth-web"},null,["recordedAt"])]);
  need(equal(data(await api.get(dirPath)).accounts,kept),"Directory update was not verified. Refresh before retrying.");return removed;
 }
+
