@@ -5,7 +5,6 @@ const profilePath=id=>"users/"+identityOf(id).uid;
 const archivedPath=id=>"system/retired-"+id;
 const normalize=s=>String(s||"").normalize("NFC").trim().replace(/\s+/g," ");
 const seconds=t=>Math.floor(Date.parse(t)/1000);
-const clock=()=>Math.floor(Date.now()/1000);
 const approved=p=>{need(Array.isArray(p.salesYears)&&p.salesYears.every(y=>/^\d{4}$/.test(y)),"Invalid approved years.");return [...new Set(p.salesYears)].sort();};
 const publicEntry=p=>({id:p.id,name:p.name,role:p.role});
 const scope=p=>({version:p.scopeVersion,uid:p.uid,id:p.id,name:p.name,role:p.role,team:p.team,teams:p.teams});
@@ -35,13 +34,28 @@ function directoryPlan(doc,profiles){
  need(profiles.filter(p=>p.active).every(p=>ids.has(p.id)),"An active employee is missing from the login directory.");
  return entries;
 }
+// Keep the legacy global review status visible to distribution and onboarding.
+ // Only individual account mutations may use a known, correctly quarantined review.
+ const reviewRecords=docs=>docs.map(d=>({...data(d),requestId:d.name.split("/").at(-1)}));
+ export function accountOperationGate(lock,requests,profiles,directory){
+  const reviewing=requests.filter(r=>r.status==="needs_review");
+  if(requests.some(r=>r.status==="executing"))return {blocked:true,reviews:[]};
+  if(!lock||lock.status==="idle")return {blocked:reviewing.length>0,reviews:[]};
+  if(lock.status!=="needs_review"||!Array.isArray(directory))return {blocked:true,reviews:[]};
+  const linked=reviewing.find(r=>r.requestId===lock.requestId&&r.targetUid===lock.targetUid);
+  if(!linked||reviewing.some(r=>r.runner!=="isolated-oauth-web"||
+    !profiles.some(p=>p.uid===r.targetUid&&p.id===r.targetId&&p.active===false)||
+    directory.some(d=>d.id===r.targetId)))return {blocked:true,reviews:[]};
+  return {blocked:false,reviews:reviewing};
+ }
+
 export async function loadRegistry(api){
  const [docs,dir,lock,requests]=await Promise.all([api.list("users"),api.get(dirPath),api.get(lockPath,true),api.list(queue)]);
  const profiles=docs.map(d=>validProfile(data(d))).sort((a,b)=>a.name.localeCompare(b.name,"ar"));
  const entries=data(dir)?.accounts;
  let directoryIssue="";
  try{directoryPlan(dir,profiles);}catch(e){directoryIssue=e.message;}
- return {profiles,lock:data(lock),directory:Array.isArray(entries)?entries:[],directoryIssue,requests:requests.map(d=>({...data(d),requestId:d.name.split("/").at(-1)}))};
+ return {profiles,lock:data(lock),directory:Array.isArray(entries)?entries:[],directoryIssue,requests:reviewRecords(requests)};
 
 }
 // Supervisor sales and comparison rows are selected by primary team, not name.
@@ -87,10 +101,15 @@ async function checkDatasets(api,p,years,profileCount,allowSupervisorReuse=false
 }
 function sessionCutoff(p,doc,account){
  const renameCutoff=p.representativeRenameAt?Math.max(seconds(p.representativeRenameAt)+1,(p.renameCredentialBaseline||0)+1):0;
- const t=Math.max(p.credentialsValidAfter+1,seconds(doc.updateTime)+2,account?.validSince||0,renameCutoff);
- need(Number.isSafeInteger(t)&&t>0&&t<=clock()+30,"Server time and browser time differ. Check your clock.");return t;
+ const server=seconds(doc.updateTime);
+ const t=Math.max(p.credentialsValidAfter+1,server+2,account?.validSince||0,renameCutoff);
+ need(Number.isSafeInteger(t)&&Number.isSafeInteger(server)&&t>0&&t<=server+30,"Account credential time is ahead of the registry server. Review before changing access.");return t;
 }
-async function until(t){await new Promise(resolve=>setTimeout(resolve,Math.max(0,t*1000-Date.now()+100)));}
+async function until(t,serverTimestamp){
+ const delay=t*1000-Date.parse(serverTimestamp)+150;
+ need(Number.isFinite(delay)&&delay>=0&&delay<=60000,"Authentication time could not be verified against the registry server.");
+ await new Promise(resolve=>setTimeout(resolve,delay));
+}
 const previous=p=>p?{...scope(p),active:p.active,salesYears:approved(p)}:null;
 const operationNotes=Object.freeze({create:"Account created by administrator",edit:"Profile updated by administrator",replace:"Employee replaced by administrator",delete:"Account deleted by administrator",password:"Password set by administrator",activate:"Access activated by administrator",suspend:"Access suspended by administrator"});
 export const samePasswordState=(before,after)=>!!before&&!!after&&
@@ -102,7 +121,13 @@ export const samePasswordState=(before,after)=>!!before&&!!after&&
  const identity=identityOf(id),uid=identity.uid,path=profilePath(id);
  const [docs,dir,lock,requests,account,retired]=await Promise.all([api.list("users"),api.get(dirPath),api.get(lockPath,true),api.list(queue),api.lookup(id),api.get(archivedPath(id),true)]);
  const profiles=docs.map(d=>validProfile(data(d))),entries=directoryPlan(dir,profiles),originalDoc=docs.find(d=>data(d).uid===uid),p=data(originalDoc);
- need(!lock||data(lock).status==="idle","Another account operation is unfinished. Review its audit record before continuing.");
+ const lockState=data(lock),gate=accountOperationGate(lockState,reviewRecords(requests),profiles,entries);
+  need(!gate.blocked,"Another account operation is running or its review state cannot be verified.");
+  const priorHold=gate.reviews.length?{status:"needs_review",requestId:lockState.requestId,targetUid:lockState.targetUid}:null;
+  const reviewGuards=gate.reviews.flatMap(r=>[
+   verify(requests.find(d=>d.name.endsWith("/"+r.requestId))),
+   verify(docs.find(d=>data(d).uid===r.targetUid))
+  ]);
  need(!requests.some(r=>{const x=data(r);return x.targetUid===uid&&!["completed","cancelled"].includes(x.status);}),"This employee has an unresolved account request.");
  const creating=operation==="create",deleting=operation==="delete",editing=operation==="edit",replacing=operation==="replace",reset=operation==="password",activating=operation==="activate",suspending=operation==="suspend";
  need(creating||deleting||editing||replacing||reset||activating||suspending,"Invalid operation.");
@@ -140,10 +165,11 @@ export const samePasswordState=(before,after)=>!!before&&!!after&&
  try{
   progress("Locking account access and recording the request…");
   attempted=true;
-  await api.commit([write(lockPath,{schema:1,status:"executing",requestId,targetUid:uid},lock,["startedAt"]),write(requestPath,journal,null,["createdAt","startedAt"]),write(path,creating?initial:{active:false,...(reset||replacing?{credentialsRotated:false}:{})},originalDoc),write(dirPath,{accounts:lockedDirectory},dir)]);
+  await api.commit([...reviewGuards,write(lockPath,{schema:1,status:"executing",requestId,targetUid:uid},lock,["startedAt"]),write(requestPath,journal,null,["createdAt","startedAt"]),write(path,creating?initial:{active:false,...(reset||replacing?{credentialsRotated:false}:{})},originalDoc),write(dirPath,{accounts:lockedDirectory},dir)]);
   phase="verify-lock";
   locked=await api.get(path);const current=data(locked);
   need(current.uid===uid&&current.active===false,"Account lock not verified.");
+  phase="calculate-credential-cutoff";
   let cutoff=sessionCutoff(current,locked,account),authState=account,values={},times=[];
   if(creating){
    progress("Creating the disabled Authentication identity…");
@@ -156,7 +182,7 @@ export const samePasswordState=(before,after)=>!!before&&!!after&&
    authState=await api.change(id,{password,disableUser:true,validSince:String(cutoff),...(replacing?{displayName:proposed.name}:{})});password=null;
    phase="verify-authentication";
    cutoff=Math.max(cutoff,authState.validSince);
-   await until(cutoff);
+   await until(cutoff,locked.updateTime);
    need(authState.disabled,"Password change lock not verified.");
    if(reset&&!account.disabled||autoActivate)authState=await api.change(id,{disableUser:false});
    values={credentialsRotated:true,credentialsValidAfter:cutoff,passwordChangeRequired:false};
@@ -168,15 +194,17 @@ export const samePasswordState=(before,after)=>!!before&&!!after&&
    times=["profileEditedAt"];
    if(p.role==="rep"){values.renameCredentialBaseline=p.credentialsValidAfter;times.push("representativeRenameAt");}
   }else if(suspending||deleting){
+   phase="authentication-disable";
    progress("Disabling the Authentication identity…");
    authState=await api.change(id,{disableUser:true,validSince:String(cutoff)});
    values={credentialsValidAfter:Math.max(cutoff,authState.validSince)};times=["accessSuspendedAt"];
    if(deleting){progress("Removing the disabled account; preserving historical sales…");await api.remove(id);}
   }else if(activating){
+   phase="authentication-activate";
    progress("Verifying and enabling the approved account…");
    authState=await api.change(id,{disableUser:true,validSince:String(cutoff)});
    cutoff=Math.max(cutoff,authState.validSince);
-   await until(cutoff);
+   await until(cutoff,locked.updateTime);
    authState=await api.change(id,{disableUser:false});
    values={credentialsValidAfter:cutoff,salesYears:years};times=["accessRestoredAt"];
   }
@@ -193,7 +221,7 @@ export const samePasswordState=(before,after)=>!!before&&!!after&&
   const distribution=desiredActive?await checkDatasets(api,finalProfile,years,profiles.length,allowSupervisorReuse):{writes:[],rebound:[]};
   const finalEntries=desiredActive?[...currentEntries,publicEntry(finalProfile)]:currentEntries;
   const result=deleting?"Authentication identity and employee profile removed. Historical sales retained. Redistribute before activating new accounts.":creating?"Disabled identity and inactive employee profile created. Publish distribution before activation.":replacing?(autoActivate?"Supervisor replaced and activated with the same team’s verified sales history.":"Employee slot reassigned; new password set. Upload corrected sales workbooks and publish distribution before activation."):editing?"Inactive profile updated. Publish distribution before activation.":reset?"Password updated; original access and Authentication state restored.":activating?"Account activated with verified sales distribution.":"Authentication and sales access suspended.";
-  const writes=[...distribution.writes,write(lockPath,{status:"idle",requestId,targetUid:uid},latestLock,["completedAt"]),write(requestPath,{status:"completed",result},req,["completedAt"]),write(auditPath,{schema:1,operation:kind,status:"completed",targetUid:uid,targetId:id,requestId,reason,actorUid:"google-oauth-admin",runner:"isolated-oauth-web",result},null,["recordedAt"]),write(dirPath,{accounts:finalEntries},latestDir)];
+  const writes=[...distribution.writes,write(lockPath,priorHold||{status:"idle",requestId,targetUid:uid},latestLock,["completedAt"]),write(requestPath,{status:"completed",result},req,["completedAt"]),write(auditPath,{schema:1,operation:kind,status:"completed",targetUid:uid,targetId:id,requestId,reason,actorUid:"google-oauth-admin",runner:"isolated-oauth-web",result},null,["recordedAt"]),write(dirPath,{accounts:finalEntries},latestDir)];
   if(deleting)writes.push(erase(fresh),write(archivedPath(id),{schema:1,id,uid,name:p.name,role:p.role,requestId},null,["retiredAt"]));
   else writes.push(write(path,{...values,active:!!desiredActive},fresh,times));
   progress("Committing and verifying account metadata…");await api.commit(writes);
@@ -209,7 +237,7 @@ export const samePasswordState=(before,after)=>!!before&&!!after&&
    let restored=false;
    const http=Number.isInteger(e.httpStatus)?e.httpStatus:0;
    // Only an explicit rejection, never a timeout or uncertain write, can auto-recover.
-   const rejected=phase==="authentication-update"&&e.apiLabel==="Authentication update"&&[400,401,403,404,422].includes(http);
+   const rejected=phase==="calculate-credential-cutoff"||(phase==="authentication-update"&&e.apiLabel==="Authentication update"&&[400,401,403,404,422].includes(http));
    if(reset&&locked&&rejected&&typeof p.credentialsRotated==="boolean"){
     try{
      const [actual,l,r,fresh,d]=await Promise.all([api.lookup(id),api.get(lockPath),api.get(requestPath),api.get(path),api.get(dirPath)]);
@@ -222,13 +250,13 @@ export const samePasswordState=(before,after)=>!!before&&!!after&&
        write(path,{active:p.active,credentialsRotated:p.credentialsRotated},fresh),
        write(dirPath,{accounts:entries},d),
        write(requestPath,{status:"cancelled",result:"Password unchanged. Original employee access restored.",failurePhase:phase,failureHttpStatus:http},r,["recoveredAt"]),
-       write(lockPath,{status:"idle"},l,["completedAt"])
+       write(lockPath,priorHold||{status:"idle"},l,["completedAt"])
       ]);
       restored=true;
      }
     }catch{/* Keep manual review if recovery is not confirmed. */}
    }
-   if(restored)throw Error("Password not changed. Original access restored and account management unlocked. Step: "+phase+" (HTTP "+http+").");
+   if(restored)throw Error("Password not changed. Original access restored and account management unlocked. Step: "+phase+(http?" (HTTP "+http+").":"."));
    try{
     const [l,r]=await Promise.all([api.get(lockPath,true),api.get(requestPath,true)]);
     if(l&&r&&data(l).requestId===requestId&&data(l).status==="executing"&&data(r).status==="executing")
@@ -268,4 +296,5 @@ export async function hideInactiveNames(api){
  await api.commit([idleGuard(lock),...docs.map(verify),write(dirPath,{accounts:kept},dir),write(auditPath,{schema:1,operation:"hide-inactive-names",status:"completed",removed,actorUid:"google-oauth-admin",runner:"isolated-oauth-web"},null,["recordedAt"])]);
  need(equal(data(await api.get(dirPath)).accounts,kept),"Directory update was not verified. Refresh before retrying.");return removed;
 }
+
 

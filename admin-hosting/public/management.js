@@ -2,7 +2,7 @@ import {OAUTH_CLIENT_ID} from "./oauth-config.js";
 import {passwordChangeTimes,passwordChangeDate,adminPasswordChangeList} from "./password-tracking.js?v=admin-password-list-1";
 import {mountPasswordShare} from "./password-share.js?v=3-copy-close";
 import {createApi,scopes,identityOf} from "./management-api.js?v=reset-recovery-1";
-import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames} from "./management-lifecycle.js?v=reset-recovery-1";
+import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames,accountOperationGate} from "./management-lifecycle.js?v=isolated-review-2";
 const $=id=>document.getElementById(id),origin="https://dad-sales-50d3a.web.app";
 const passwordShare=mountPasswordShare($,{onCopied:()=>status("تم نسخ رسالة الموظف.","pass")});
 let editorFinished=false;
@@ -24,7 +24,10 @@ const workspace=()=>{
  try{return window.parent!==window&&window.parent.location.origin===origin?window.parent.dadWorkspace:null;}catch{return null;}
 };
 const connected=()=>!!authorization&&Date.now()<expires;
-const locked=()=>!!(lock&&lock.status!=="idle");
+const gate=()=>accountOperationGate(lock,requests,profiles,directory);
+ const locked=()=>gate().blocked;
+ const bulkLocked=()=>locked()||lock?.status==="needs_review";
+ const targetBlocked=uid=>!!uid&&requests.some(r=>r.targetUid===uid&&!["completed","cancelled"].includes(r.status));
 const assigned=p=>[...new Set([p.team,...(p.teams||[])].filter(Boolean))];
 const node=(tag,value,cls)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=String(value);if(cls)e.className=cls;return e;};
 const chip=value=>node("span",String(value).replaceAll("_"," ").replace(/^./,m=>m.toUpperCase()),"um-chip "+value);
@@ -46,10 +49,10 @@ function controls(){
  sessionDisplay();
  $("connect").disabled=busy;$("disconnect").hidden=!online;$("disconnect").disabled=busy;
  $("registry").hidden=!online;$("refresh").disabled=busy;$("admin-password-list").disabled=busy||!online;
- $("create").disabled=busy||!online||blocked;$("hide-inactive").disabled=busy||!online||locked();
+ $("create").disabled=busy||!online||blocked;$("hide-inactive").disabled=busy||!online||bulkLocked();
  $("apply").disabled=busy||editorFinished;$("operation").disabled=busy||editorFinished;$("cancel").disabled=busy;$("editor-close").disabled=busy;
- for(const b of $("rows").querySelectorAll("button"))b.disabled=busy||!online||blocked;
- for(const b of $("requests").querySelectorAll("button"))b.disabled=busy||!online||locked();
+ for(const b of $("rows").querySelectorAll("button"))b.disabled=busy||!online||blocked||targetBlocked(b.dataset.employeeUid);
+ for(const b of $("requests").querySelectorAll("button"))b.disabled=busy||!online||bulkLocked();
 }
 const employeeFilters={
  "role-filter":{all:"All roles",values:p=>[p.role],label:v=>labels[v]},
@@ -89,7 +92,8 @@ function render(){
   const visible=directory.some(e=>e.id===p.id);
   const date=passwordDates.get(p.uid),passwordCell=date?node("time",passwordChangeDate(date),"um-password-date"):node("span","—");
   if(date)passwordCell.dateTime=new Date(date).toISOString();
-  cells(tr,[identity,p.id,labels[p.role],assigned(p).join(" · ")||"—",chip(p.active?"active":"inactive"),chip(visible?(p.active?"visible":"review"):"hidden"),passwordCell,action("Manage",()=>open(p))]);rows.append(tr);
+  const manage=action(targetBlocked(p.uid)?"Review required":"Manage",()=>open(p));manage.dataset.employeeUid=p.uid;
+  cells(tr,[identity,p.id,labels[p.role],assigned(p).join(" · ")||"—",chip(p.active?"active":"inactive"),chip(visible?(p.active?"visible":"review"):"hidden"),passwordCell,manage]);rows.append(tr);
  }
  if(!shown.length)empty(rows,8,"No matching employees.");
  controls();
@@ -118,7 +122,7 @@ function renderRequests(){
  $("request-count").textContent=shown.length+" of "+filtered.length+" matching records · Most recent, outstanding first";
  const names={"password-direct":"Set new password","password":"Reset password","profile-edit-direct":"Edit employee","profile":"Edit employee","reactivate":"Activate account","deactivate":"Suspend account","restore-access":"Restore sales access","suspend-access":"Suspend sales access","create":"Create employee","replace":"Replace employee","delete":"Delete account"};
  for(const r of shown){
-  const tr=node("tr"),date=dateKey(r)?new Date(dateKey(r)).toLocaleString("en-GB"):"—",target=[r.targetName,r.targetId].filter(Boolean).join(" · ")||"—",detail=[r.proposed?.name,r.proposed?.role?labels[r.proposed.role]:"",r.reason,r.result].filter(Boolean).join(" · ");
+  const tr=node("tr"),date=dateKey(r)?new Date(dateKey(r)).toLocaleString("en-GB"):"—",target=[r.targetName,r.targetId].filter(Boolean).join(" · ")||"—",detail=[r.proposed?.name,r.proposed?.role?labels[r.proposed.role]:"",r.reason,r.result,r.failurePhase?"Step: "+r.failurePhase:"",r.failureHttpStatus?"HTTP "+r.failureHttpStatus:""].filter(Boolean).join(" · ");
   cells(tr,[date,target,names[r.operation]||r.operation||"—",detail||"—",chip(r.status||"unknown"),r.status==="pending"?action("Cancel request",()=>cancelRequest(r)):"—"]);body.append(tr);
  }
  if(!shown.length)empty(body,6,"No matching requests.");
@@ -129,10 +133,12 @@ async function refresh(){
  renderMetrics();render();renderRequests();
  if(locked()){status("Review required: an unfinished account operation is locked. Request: "+lock.requestId+". Do not retry until reviewed.","error");return false;}
  if(directoryIssue){status("Directory requires review: "+directoryIssue+" Account changes are blocked until resolved.","error");return false;}
+ const reviews=gate().reviews;
+ if(reviews.length){status("Review required for "+reviews.map(r=>r.targetId).join(", ")+". Other employee accounts remain available.","error");return true;}
  status("Connected · "+profiles.length+" employee profiles · "+directory.length+" visible login names.","pass");return true;
 }
 async function cancelRequest(r){
- if(busy||!connected()||locked())return;
+ if(busy||!connected()||bulkLocked())return;
  busy=true;controls();
  try{
   if(!await confirmAction("Cancel request","Cancel this pending request for "+(r.targetName||r.targetId||"the selected employee")+"? Account and sales data will not change."))return;
@@ -140,7 +146,7 @@ async function cancelRequest(r){
  }catch(e){status(e.message,"error");}finally{writing=false;busy=false;controls();}
 }
 async function hideNames(){
- if(busy||!connected()||locked())return;
+ if(busy||!connected()||bulkLocked())return;
  busy=true;controls();
  try{
   if(!await confirmAction("Hide inactive names","Remove inactive profiles from the public login directory? Passwords, profiles and sales remain unchanged."))return;
@@ -163,7 +169,7 @@ function updateEditor(){
  error("");
 }
 function open(p){
- if(busy||!connected()||locked()||directoryIssue)return;selected=p;const el=$("operation");el.replaceChildren();
+ if(busy||!connected()||locked()||directoryIssue||targetBlocked(p?.uid))return;selected=p;const el=$("operation");el.replaceChildren();
  const choices=p?p.active?(p.role==="supervisor"?["password","replace","suspend"]:["password","suspend"]):["edit","replace","password","activate","suspend","delete"]:["create"];
  for(const key of choices)el.add(new Option(operations[key][0],key));
  $("edit-title").textContent=p?"Manage employee":"New employee";$("current-profile").replaceChildren();if(p){const card=node("div",undefined,"um-profile");card.append(node("strong",p.name),node("div",p.id+" · "+labels[p.role]),node("div",assigned(p).join(" · ")||"No team assignment"),node("div","Data access: "+(p.active?"Active":"Inactive")));$("current-profile").append(card);}
@@ -233,7 +239,11 @@ $("edit-form").addEventListener("submit",async e=>{
   try{await refresh();}catch(err){status("Operation completed; refresh the registry to verify display. "+result.requestId,"error");return;}
   status(result.result+"\nAudit: "+result.requestId,"pass");
  }catch(err){clearSecrets();password=null;error(err.message);status(err.message,"error");
-  if(String(err.message).includes("REVIEW REQUIRED")){lock={status:"needs_review"};$("editor").close();}
+  if(String(err.message).includes("REVIEW REQUIRED")){
+   $("editor").close();
+   try{await refresh();status(err.message,"error");}
+   catch{lock={status:"unverified"};status(err.message+" Refresh to verify account state.","error");}
+  }
  }finally{password=null;writing=false;busy=false;controls();}
 });
 window.addEventListener("beforeunload",e=>{if(writing){e.preventDefault();e.returnValue="";}});
@@ -252,4 +262,5 @@ if(bridged){
    .finally(()=>{busy=false;controls()});
  }
 }
+
 
