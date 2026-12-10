@@ -17,7 +17,7 @@ assert.equal(salesUploadLabel(null),"Update time unavailable");
 assert.equal(salesUploadLabel({toMillis:()=>Number.NaN}),"Update time unavailable");
 assert.equal(salesUploadLabel({toMillis(){throw Error("invalid")}}),"Update time unavailable");
 const thursday=Date.parse("2026-12-10T09:00:00+03:00"),monday=Date.parse("2026-12-14T00:00:00+03:00");
-assert.equal(salesUploadLabel(null,"2026",thursday),"Update at 10/12/2026 09:00 AM (temporary)");
+assert.equal(salesUploadLabel(null,"2026",thursday),"Update at 10/12/2026 09:00 AM");
 assert.equal(salesUploadLabel(null,"2025",thursday),"Update time unavailable");
 assert.equal(salesUploadLabel(null,"2026",monday),"Update time unavailable");
 assert.equal(salesUploadLabel(stamp("2026-12-13T08:24:00+03:00"),"2026",thursday),"Update at 13/12/2026 08:24 AM");
@@ -35,6 +35,6 @@ assert.match(dash,/latest=active\.latest;selectedYear=active\.year/);
 assert.match(dash,/salesUploadLabel\(active\.sourceUploadedAt,active\.year\)/);
 assert.doesNotMatch(dash,/Latest sales date/);
 for(const role of ["representative","supervisor","country-manager","business-unit-chronic","business-unit-anti-infective"]){
- assert.match(await read("firebase-employee/"+role+".html"),/dashboard\.js\?v=20261210-provisional-time/);
+ assert.match(await read("firebase-employee/"+role+".html"),/dashboard\.js\?v=20261210-upload-label/);
 }
 console.log("PASS: source-change clock, unchanged/no-op/archive clock, legacy fallback, Amman timezone, employee header and all five roles.");

@@ -5,7 +5,7 @@ export function sourceUploadStamp(sourceChanged, previousSourceUpload, serverTim
 const provisionalExpiry=Date.parse("2026-12-14T00:00:00+03:00");
 export function salesUploadLabel(timestamp,year,now=Date.now()) {
  const missing=String(year)==="2026"&&now<provisionalExpiry
-  ?"Update at 10/12/2026 09:00 AM (temporary)"
+  ?"Update at 10/12/2026 09:00 AM"
   :"Update time unavailable";
  try {
   const millis=typeof timestamp?.toMillis==="function"?timestamp.toMillis():null;
