@@ -2,12 +2,11 @@
 (function (root) {
   "use strict";
   const columns = [
-    {key:"area",label:"Area Name",type:"text"},
+    {key:"date",label:"Transaction Date",type:"date"},
     {key:"customer",label:"Cust Name",type:"text"},
     {key:"item",label:"Item Name",type:"text"},
     {key:"value",label:"Value",type:"number"},
-    {key:"units",label:"Units",type:"number"},
-    {key:"date",label:"Transaction Date",type:"date"}
+    {key:"units",label:"Units",type:"number"}
   ];
   const byKey = Object.fromEntries(columns.map(column => [column.key,column]));
   const compare = new Intl.Collator(["en","ar"], {numeric:true,sensitivity:"base"}).compare;
