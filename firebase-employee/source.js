@@ -2,7 +2,7 @@ import {premiumAlert} from "../premium-dialog.js?v=1";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,browserLocalPersistence,onAuthStateChanged,signInWithEmailAndPassword,signOut,getIdTokenResult} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getFirestore,doc,getDocFromServer} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {listSalesYears,syncSalesYear,clearLocalSales} from "../firebase-admin/sales-sync.js?v=20261207-opportunity-scope";
+import {listSalesYears,syncSalesYear,clearLocalSales} from "../firebase-admin/sales-sync.js?v=20261210-upload-time";
 import {employeeReady,allowedYears,scopeKey} from "../firebase-admin/scope.js?v=1";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const app=initializeApp(config,"dad-sales-employee-staging"),auth=getAuth(app),db=getFirestore(app);

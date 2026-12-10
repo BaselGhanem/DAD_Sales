@@ -93,14 +93,16 @@ const previous=S.sum(S.subset(rows,previousFrom,previousTo,comparisonFilters).fi
 },previousFrom)>previousTo;$(`comparison`).className=``;if(!coverage){$(`comparison`).textContent=`Comparison unavailable for these dates.`}else if(previous<=0){$(`comparison`).textContent=`Change vs. ${annual?`same period last year`:`previous period`}: ${fmt(m.net-previous)}`}else{const change=(m.net-previous)/previous*100;$(`comparison`).textContent=`${change>=0?`+`:``}${fmt(change)}% vs. ${annual?`same period last year`:`previous period`}`;$(`comparison`).className=change>=0?`positive`:`negative`}$(`comparisonRange`).textContent=`${dateLabel(previousFrom)} — ${dateLabel(previousTo)}`;renderFilters();renderCharts(current);renderTargets();renderTable(current);bonusView?.render(current,{singleItem:filters.item.size===1})}
 try{
 if(typeof Chart===`undefined`)throw Error(`Unable to load page components. Check your connection and try again.`);
-const {loadEmployee,route,logout,monitorEmployee,startEmployeeAnnouncements}=await import(`./source.js?v=20261209-announcements`);
+const {loadEmployee,route,logout,monitorEmployee,startEmployeeAnnouncements}=await import(`./source.js?v=20261210-upload-time`);
 const preview=await loadEmployee(pageRole,p=>{if(p.phase===`account`){$(`loaderRepName`).textContent=p.name;$(`loadText`).textContent=`Preparing your sales dashboard`;}else $(`loadText`).textContent=p.downloadedDays?`Updating sales · ${p.downloadedDays} downloaded`:`Checking saved sales · ${p.done}/${p.total} days`;});
 user=preview.user;const accounts=preview.accounts,active=preview.active,latestRevision=preview.available[0]?.revision;
+const {salesUploadLabel}=await import(`../firebase-admin/sales-upload-time.mjs?v=1`);
+const uploadLabel=salesUploadLabel(active.sourceUploadedAt);
 afterLoad=()=>startEmployeeAnnouncements(user,latestRevision);
 if(active.rows.length===0&&active.opportunityRows.length===0){
  const dashboard=$(`dashboard`);dashboard.replaceChildren();
  const header=document.createElement(`header`),title=document.createElement(`div`),label=document.createElement(`small`),name=document.createElement(`h1`),signout=document.createElement(`button`);
- label.textContent=`DAD SALES`;name.textContent=user.name;title.append(label,name);signout.id=`logout`;signout.type=`button`;signout.textContent=`Sign out`;signout.onclick=()=>void logout();header.append(title,signout);
+ label.textContent=`DAD SALES`;name.textContent=user.name;const stamp=document.createElement(`small`);stamp.textContent=uploadLabel;title.append(label,name,stamp);signout.id=`logout`;signout.type=`button`;signout.textContent=`Sign out`;signout.onclick=()=>void logout();header.append(title,signout);
  const panel=document.createElement(`section`);panel.className=`panel`;panel.style.marginTop=`24px`;
  const heading=document.createElement(`h2`),note=document.createElement(`p`);heading.textContent=`Your account is ready`;note.textContent=`No sales data is assigned to your account for ${active.year} yet. Your dashboard will become available when sales are published.`;panel.append(heading,note);
  if(preview.available.length>1){const select=document.createElement(`select`);select.setAttribute(`aria-label`,`Sales year`);for(const item of preview.available)select.add(new Option(item.year,item.year));select.value=active.year;select.onchange=()=>location.assign(route(user,select.value));panel.append(select);}
@@ -126,7 +128,7 @@ comparisonMode.onchange=()=>render();
 comparisonLabel.append(comparisonMode);
 $(`comparisonRange`).after(comparisonLabel);
 
-$(`repName`).textContent=businessUnit||countryManager?user.name:supervisor?`${user.name} · ${user.team.startsWith("__territory_")?(user.teams.some(t=>t.startsWith("territory:v1:team:"))?`Multi-team Supervisor`:`Territory Supervisor`):user.team}`:`Welcome ${user.name}`;$(`updated`).textContent=`Latest sales date: ${dateLabel(latest)}${unavailableYears.length?` · Archive unavailable: ${unavailableYears.join(`, `)}`:``}`;
+$(`repName`).textContent=businessUnit||countryManager?user.name:supervisor?`${user.name} · ${user.team.startsWith("__territory_")?(user.teams.some(t=>t.startsWith("territory:v1:team:"))?`Multi-team Supervisor`:`Territory Supervisor`):user.team}`:`Welcome ${user.name}`;$(`updated`).textContent=`${uploadLabel}${unavailableYears.length?` · Archive unavailable: ${unavailableYears.join(`, `)}`:``}`;
 
 Chart.defaults.font.family=`Almarai, Cairo, Arial, sans-serif`;Chart.defaults.color=`#526c7b`;Chart.defaults.font.size=14;
 document.querySelectorAll(`[data-period]`).forEach(b=>b.onclick=()=>setPeriod(b.dataset.period));for(const id of [`from`,`to`])$(id).onchange=()=>{period=`custom`;const year=$(`from`).value.slice(0,4);if(years.has(year)){selectedYear=year;yearPicker.value=year}document.querySelectorAll(`[data-period]`).forEach(b=>b.classList.toggle(`active`,b.dataset.period===period));render()};$(`clear`).onclick=()=>{for(const key of Object.keys(filters))filters[key].clear();render()};const productLevels=$(`productLevel`).querySelectorAll(`button`);

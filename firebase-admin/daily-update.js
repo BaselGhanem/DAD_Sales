@@ -5,6 +5,7 @@ import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=t
 import {accountByLabel,makeTerritoryTeams,makeMultiTeamScope,territorySales,territoryTeamPrefix} from "./territory-scope.js?v=2";
 import {comparisonVersion,isChronicTeam,projectSalesDay} from "./opportunity-projection.mjs?v=1";
 import {ownersFromWorkbook,projectWorkbookOwners,yearsToRedistribute} from "./territory-workbook.mjs?v=3";
+import {sourceUploadStamp} from "./sales-upload-time.mjs?v=1";
 const OWNERSHIP_POLICY="latest-up-only-v1";
 const COLS=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
 const ROLES=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
@@ -247,7 +248,7 @@ export async function analyzeDaily({db,parsed,masterPlan:p,assertAdmin,status,te
  const reads=parts.length+profiles.length*4+6;
  const byteEstimate=encoder.encode(JSON.stringify({days:p.days,users:users.filter(x=>x.changed).map(x=>({days:x.days,scope:accessScope(x.u)}))})).length;
  if(byteEstimate>4500000)fail("Manifest transaction too large. Use quota-aware maintenance.");
- return {year:y,refreshUid,masterPlan:p,sourceRevision,migration,territoryRevision,territoryYear,transfers,unassigned,byteEstimate,oldRelease:rev(rs),users,parts,writes,reads,changedUsers,userChunks,masterChunks:parts.length-userChunks,needsRelease,ownRows,comparisonRows,removedDays,activeUnapproved,active:profiles.filter(x=>x.active).length,bytes:parts.reduce((a,c)=>a+c.part.length,0)};
+ return {year:y,refreshUid,masterPlan:p,sourceRevision,previousSourceUpload:ms.data()?.publishedAt??null,migration,territoryRevision,territoryYear,transfers,unassigned,byteEstimate,oldRelease:rev(rs),users,parts,writes,reads,changedUsers,userChunks,masterChunks:parts.length-userChunks,needsRelease,ownRows,comparisonRows,removedDays,activeUnapproved,active:profiles.filter(x=>x.active).length,bytes:parts.reduce((a,c)=>a+c.part.length,0)};
 }
 export async function publishDaily({db,plan:p,assertAdmin,status,checkpoint=null}){
  assertAdmin();
@@ -279,9 +280,10 @@ export async function publishDaily({db,plan:p,assertAdmin,status,checkpoint=null
   if(territoryData)queue("set",territoryPointer(db),{...territoryData,publishedAt:serverTimestamp()});
   for(const x of plans){
    const {year:y,masterPlan:m}=x;
-   if(m.changes.length)queue("set",master(db,y),{schema:1,columns:COLS,revision:x.sourceRevision,year:y,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:m.sourceBytes,publishedAt:serverTimestamp()});
+   const sourceUploadedAt=sourceUploadStamp(!!m.changes.length,x.previousSourceUpload,serverTimestamp);
+   if(m.changes.length)queue("set",master(db,y),{schema:1,columns:COLS,revision:x.sourceRevision,year:y,days:m.days,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,sourceBytes:m.sourceBytes,publishedAt:sourceUploadedAt});
    const dates=Object.keys(m.days).sort();
-   for(const u of x.users)if(u.changed)queue("set",manifest(db,u.u.uid,y),{schema:1,columns:["scopeFlag",...COLS],year:y,revision,sourceRevision:x.sourceRevision,scope:scopeKey(u.u),accessScope:accessScope(u.u),hierarchy:u.hierarchy,days:u.days,earliest:dates[0],latest:dates.at(-1),ownRows:u.ownCount,comparisonRows:u.compareCount,...(u.opportunityComparison?{opportunityComparison:u.opportunityComparison}:{}),publishedAt:serverTimestamp()});
+   for(const u of x.users)if(u.changed)queue("set",manifest(db,u.u.uid,y),{schema:1,columns:["scopeFlag",...COLS],year:y,revision,sourceRevision:x.sourceRevision,scope:scopeKey(u.u),accessScope:accessScope(u.u),hierarchy:u.hierarchy,days:u.days,earliest:dates[0],latest:dates.at(-1),ownRows:u.ownCount,comparisonRows:u.compareCount,sourceUploadedAt,...(u.opportunityComparison?{opportunityComparison:u.opportunityComparison}:{}),publishedAt:serverTimestamp()});
    if(x.needsRelease)queue("set",release(db,y),{schema:1,year:y,revision,sourceRevision:x.sourceRevision,accounts:x.users.length,
     ...(x.territoryRevision?{territoryRevision:x.territoryRevision,territorySourceYear:x.territoryYear}:{}),
     changedChunks:x.parts.length-x.masterPlan.changes.reduce((n,c)=>n+c.chunks.length,0),

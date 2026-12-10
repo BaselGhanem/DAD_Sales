@@ -1,0 +1,35 @@
+import {strict as assert} from "node:assert";
+import {readFile} from "node:fs/promises";
+import {sourceUploadStamp,salesUploadLabel} from "../firebase-admin/sales-upload-time.mjs";
+const stamp=iso=>({toMillis:()=>Date.parse(iso)});
+const old=stamp("2026-12-09T21:04:01Z"),sentinel=Object.freeze({serverTimestamp:true});
+let calls=0;
+const now=()=>{calls++;return sentinel};
+assert.equal(sourceUploadStamp(true,old,now),sentinel);
+assert.equal(calls,1);
+assert.equal(sourceUploadStamp(false,old,now),old,"archive/permissions-only release preserves original source time");
+assert.equal(sourceUploadStamp(false,null,now),null,"legacy release cannot invent an upload time");
+assert.equal(calls,1);
+assert.equal(salesUploadLabel(stamp("2026-12-09T21:04:01Z")),"Update at 10/12/2026 12:04 AM");
+assert.equal(salesUploadLabel(stamp("2026-12-09T09:00:00Z")),"Update at 09/12/2026 12:00 PM");
+assert.equal(salesUploadLabel(stamp("2026-12-09T14:15:00Z")),"Update at 09/12/2026 05:15 PM");
+assert.equal(salesUploadLabel(null),"Update time unavailable");
+assert.equal(salesUploadLabel({toMillis:()=>Number.NaN}),"Update time unavailable");
+assert.equal(salesUploadLabel({toMillis(){throw Error("invalid")}}),"Update time unavailable");
+const read=path=>readFile(new URL("../"+path,import.meta.url),"utf8");
+const release=await read("firebase-admin/daily-update.js");
+assert.match(release,/if\(!p\.writes\)return \{writes:0,verified:0\}/);
+assert.match(release,/previousSourceUpload:ms\.data\(\)\?\.publishedAt\?\?null/);
+assert.match(release,/sourceUploadStamp\(!!m\.changes\.length,x\.previousSourceUpload,serverTimestamp\)/);
+assert.match(release,/sourceBytes:m\.sourceBytes,publishedAt:sourceUploadedAt/);
+assert.match(release,/comparisonRows:u\.compareCount,sourceUploadedAt/);
+const sync=await read("firebase-admin/sales-sync.js");
+assert.match(sync,/sourceUploadedAt:m\.sourceUploadedAt\?\?null/);
+const dash=await read("firebase-employee/dashboard.js");
+assert.match(dash,/latest=active\.latest;selectedYear=active\.year/);
+assert.match(dash,/salesUploadLabel\(active\.sourceUploadedAt\)/);
+assert.doesNotMatch(dash,/Latest sales date/);
+for(const role of ["representative","supervisor","country-manager","business-unit-chronic","business-unit-anti-infective"]){
+ assert.match(await read("firebase-employee/"+role+".html"),/dashboard\.js\?v=20261210-upload-time/);
+}
+console.log("PASS: source-change clock, unchanged/no-op/archive clock, legacy fallback, Amman timezone, employee header and all five roles.");
