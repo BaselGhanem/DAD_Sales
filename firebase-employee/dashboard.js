@@ -143,6 +143,11 @@ const opportunityRows=datasets.flatMap(dataset=>dataset.opportunityRows.map(labe
 const comparisonRows=chronicComparison?opportunityRows.filter(isChronicRow):opportunityRows;
 const customerViewRows=chronicComparison?rows.filter(isChronicRow):rows;
 if(leadership)bonusView=BonusView.init({includeValue:businessUnit});
+window.DadOldLayout?.mount({rows,years,year:selectedYear,
+ availableYears:availableYears.map(option=>option.value),
+ changeYear:year=>{const url=new URL(route(user,year),location.href);url.hash=`old-layout`;location.assign(url);},
+ initialPeriod:()=>({from:$('from').value,to:$('to').value,period})
+});
 const opportunityProfileContext=window.SalesOpportunities.init({rows:comparisonRows,ownRows:customerViewRows,latest,years,chronicComparison,comparisonReady:!supervisor||!user.team.startsWith("__territory_")?null:new Set(datasets.filter(x=>x.opportunityComparison===1).map(x=>x.year)),showBonus:businessUnit});
 window.CustomerProfiles.init({
  rows:comparisonRows, ownRows:customerViewRows, latest, years, chronicComparison, bonusView:leadership?BonusView:null, tableMetrics:businessUnit, missingOnly:businessUnit||countryManager,

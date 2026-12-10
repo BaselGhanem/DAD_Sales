@@ -183,6 +183,7 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
  $(`oppClear`).onclick=()=>{selectedUnits.clear();selectedSupervisors.clear();for(const id of [`oppUnitSearch`,`oppSupervisorSearch`])if($(id))$(id).value=``;selectedTeams.clear();selectedReps.clear();$(`oppTeamSearch`).value=``;$(`oppRepSearch`).value=``;areas.clear();selectedItems.clear();item.value=``;group.value=``;query.value=``;minValue.value=``;maxValue.value=``;minMissing.value=``;$(`oppAreaSearch`).value=``;$(`oppItemSearch`).value=``;for(const label of [...options.children,...itemOptions.children])label.hidden=false;for(const box of options.querySelectorAll(`input`))box.checked=false;render()};$(`oppPrev`).onclick=()=>{page--;table()};$(`oppNext`).onclick=()=>{page++;table()};
  const SALES_VS_TARGET_ENABLED = false; // Restore to true when the feature is re-enabled.
  const comparison = $(`comparison-page`);
+ const oldLayout = $(`oldLayout`);
  const tabs = [...document.querySelectorAll(`#dashboard [data-tab]`)];
  const mobileButtons = [...document.querySelectorAll(`.mobile-nav button`)];
  const setSelected = (button, selected) => {
@@ -193,9 +194,11 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
   if (!SALES_VS_TARGET_ENABLED && name === `sales-target`) name = `sales`;
   const isSales = name === `sales`;
   const isComparison = name === `sales-target` && comparison;
+  const isOldLayout = name === `old-layout` && !!oldLayout;
   priorityMode = name === `priorities`;
   $(`salesView`).hidden = !isSales;
-  $(`opportunities`).hidden = isSales || !!isComparison;
+  $(`opportunities`).hidden = isSales || !!isComparison || isOldLayout;
+  if (oldLayout) oldLayout.hidden = !isOldLayout;
   $(`opportunities`).dataset.insightView=priorityMode?`follow-up`:`opportunities`;
   if (comparison) comparison.hidden = !isComparison;
   for (const button of tabs) setSelected(button, button.dataset.tab === name);
@@ -203,7 +206,13 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
    const selected = isSales ? button.dataset.section === section : button.dataset.tab === name;
    setSelected(button, selected);
   }
-  if (isComparison) comparison.dispatchEvent(new Event(`target-view-open`));
+  if (oldLayout && (isOldLayout || location.hash === `#old-layout`)) {
+   const url = new URL(location.href);
+   url.hash = isOldLayout ? `old-layout` : ``;
+   if (url.href !== location.href) history.replaceState(history.state,``,url.href);
+  }
+  if (isOldLayout) oldLayout.dispatchEvent(new Event(`old-layout-open`));
+  else if (isComparison) comparison.dispatchEvent(new Event(`target-view-open`));
   else if (!isSales) render();
  }
  for (const button of tabs) {
@@ -220,7 +229,7 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
    $(section)?.scrollIntoView({behavior, block: `start`});
   });
  }
- showView(comparison && location.hash === `#sales-vs-target` ? `sales-target` : `sales`);
+ showView(oldLayout && location.hash === `#old-layout` ? `old-layout` : comparison && location.hash === `#sales-vs-target` ? `sales-target` : `sales`);
  return customer=>{
   const result=current.find(entry=>entry.customer===customer);
   if(!profileContext||!result)return null;

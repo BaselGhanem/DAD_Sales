@@ -1,0 +1,18 @@
+const assert=require("node:assert/strict");
+const t=require("../firebase-employee/old-layout.js"), S=require("../analytics.js");
+const r=(date,customer,customerName,item,value,units)=>({date,month:date.slice(0,7),area:"North",customer,customerName,item,value,units,group:"Group"});
+const rows=[r("2026-01-14","A","صيدلية أمان","Item 10",62.555,5),r("2026-01-19","A","صيدلية أمان","Item 10",-62.555,-5),r("2026-01-22","B","صيدلية أمان","Item 2",8.02,1),r("2026-02-01","B","صيدلية أمان","Item 2",92,6)];
+assert.deepEqual(t.columns.map(x=>x.label),["Area Name","Cust Name","Item Name","Value","Units","Product Group","Month","Transaction Date"]);
+const jan=t.select(rows,"2026-01-01","2026-01-31");
+assert.equal(jan.length,3);
+assert.deepEqual(S.metrics(jan),{net:8.02,units:1,customers:1,items:1});
+assert.equal(t.valueLabel(jan[0],"date"),"14/01/2026");
+assert.equal(t.valueLabel(jan[0],"month"),"1");
+assert.equal(t.valueLabel(jan[0],"value"),"62.555");
+assert.deepEqual(t.select(rows,"2026-01-01","2026-02-28",{customer:new Set(["B"]),value:{min:0,max:9},date:{min:"2026-01-18",max:null}}),[rows[2]]);
+assert.deepEqual(t.select(rows,"2026-02-01","2026-01-01"),[]);
+assert.deepEqual(t.select(rows,"2026-01-01","2026-02-28",{month:new Set(["2026-02"]),value:{min:null,max:null}}),[rows[3]]);
+assert.deepEqual(t.sorted(jan,{key:"value",direction:"asc"}).map(r=>r.value),[-62.555,8.02,62.555]);
+assert.deepEqual(t.sorted(jan,{key:"item",direction:"asc"}).map(r=>r.item),["Item 2","Item 10","Item 10"]);
+assert.equal(jan[0],rows[0],"sorting must not mutate the shared data");
+console.log("Old Layout calculations passed.");

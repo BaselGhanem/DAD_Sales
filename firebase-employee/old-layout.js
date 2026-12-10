@@ -1,0 +1,303 @@
+/* Old Layout: a read-only projection of the dashboard's already-authorized rows. */
+(function (root) {
+  "use strict";
+  const columns = [
+    {key:"area",label:"Area Name",type:"text"},
+    {key:"customer",label:"Cust Name",type:"text"},
+    {key:"item",label:"Item Name",type:"text"},
+    {key:"value",label:"Value",type:"number"},
+    {key:"units",label:"Units",type:"number"},
+    {key:"group",label:"Product Group",type:"text"},
+    {key:"month",label:"Month",type:"month"},
+    {key:"date",label:"Transaction Date",type:"date"}
+  ];
+  const byKey = Object.fromEntries(columns.map(column => [column.key,column]));
+  const compare = new Intl.Collator(["en","ar"], {numeric:true,sensitivity:"base"}).compare;
+  const decimal = new Intl.NumberFormat("en-GB", {minimumFractionDigits:2,maximumFractionDigits:3});
+  const quantity = new Intl.NumberFormat("en-GB", {maximumFractionDigits:6});
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const dateLabel = value => value ? value.split("-").reverse().join("/") : "—";
+  const label = (row,key) => key==="customer" ? row.customerName || row.customer : row[key];
+  const searchKey = text => String(text??"").normalize("NFKC").toLowerCase()
+    .replace(/[\u064b-\u065f\u0670\u0640]/g,"").replace(/[أإآ]/g,"ا").trim();
+  const valueLabel = (row,key) => {
+    const value = label(row,key);
+    if (value==null || value==="") return "—";
+    if (key==="date") return dateLabel(value);
+    if (key==="month") return String(Number(value.slice(5)));
+    if (key==="value") return decimal.format(value);
+    if (key==="units") return quantity.format(value);
+    return String(value);
+  };
+  const isRange = key => ["number","date"].includes(byKey[key].type);
+  const active = filter => filter instanceof Set ? filter.size>0 : !!filter && (filter.min!==null || filter.max!==null);
+  function select(rows, from, to, filters={}, except="") {
+    if (!from || !to || from>to) return [];
+    const entries = Object.entries(filters).filter(([key,filter]) => key!==except && active(filter));
+    return rows.filter(row => row.date>=from && row.date<=to && entries.every(([key,filter]) => {
+      const value = row[key];
+      if (filter instanceof Set) return filter.has(value);
+      return value != null && (filter.min===null || value>=filter.min) && (filter.max===null || value<=filter.max);
+    }));
+  }
+  function sorted(rows,{key="date",direction="desc"}={}) {
+    const order = direction==="asc" ? 1 : -1;
+    return [...rows].sort((a,b) => {
+      const x=label(a,key), y=label(b,key);
+      return order*(typeof x==="number"&&typeof y==="number"?x-y:compare(String(x??""),String(y??"")));
+    });
+  }
+  function mount({rows,years,year,availableYears=[year],changeYear,initialPeriod}) {
+    const dashboard=document.getElementById("dashboard"), sales=document.getElementById("salesView");
+    if (!dashboard || !sales) return null;
+    const $ = (tag,classes,content) => {
+      const node=document.createElement(tag);
+      if (classes) node.className=classes;
+      if (content!=null) node.textContent=content;
+      return node;
+    };
+    const button=(content,classes,onClick,title)=> {
+      const node=$("button",classes,content); node.type="button";
+      if(title){node.title=title;node.setAttribute("aria-label",title);}
+      if(onClick)node.onclick=onClick;
+      return node;
+    };
+    const tab = () => {
+      const node=button("Old Layout","",null);
+      node.dataset.tab="old-layout";node.setAttribute("aria-pressed","false");
+      node.setAttribute("aria-controls","oldLayout");
+      return node;
+    };
+    dashboard.querySelector(":scope > nav.presets")?.append(tab());
+    dashboard.querySelector(":scope > .mobile-nav")?.append(tab());
+    const section=$("section","old-layout");section.id="oldLayout";section.hidden=true;section.setAttribute("aria-label","Old Layout");
+    sales.after(section);
+    const gate=$("div","ol-rotate");
+    gate.append($("span","ol-rotate-icon","⟳"),$("h2","","Rotate your device"),$("p","","Turn your device sideways to open Old Layout. Your filters stay in place."));
+    gate.setAttribute("role","status");
+    const report=$("div","ol-report");
+    section.append(gate,report);
+    const hero=$("div","ol-hero");
+    const identity=$("div","ol-identity"), h=$("h2","","Old Layout");h.id="oldLayoutTitle";
+    identity.append($("div","ol-eyebrow","DAD SALES  /  CLASSIC REPORT"),h,$("p","","Every transaction, in the layout you know."));
+    const ranges=$("div","ol-ranges");
+    const periodButtons=$("div","ol-periods");
+    const applyPeriod=(mode)=>{
+      const bounds=root.SalesYears.bounds(years,year);
+      from.value=mode==="month"?bounds.month:bounds.start;to.value=bounds.end;
+      setPreset(mode);render(true);
+    };
+    function setPreset(mode){
+      mtd.setAttribute("aria-pressed",String(mode==="month"));
+      ytd.setAttribute("aria-pressed",String(mode==="year"));
+    }
+    const historical=availableYears.some(value=>value>year);
+    const mtd=button(historical?root.SalesYears.monthLabel(year,"",years):"MTD","",()=>applyPeriod("month"));
+    const ytd=button(historical?"Full year":"YTD","",()=>applyPeriod("year"));
+    periodButtons.append(mtd,ytd);
+    const field=(caption,input)=>{const node=$("label");node.append($("span","",caption),input);return node;};
+    const from=$("input"),to=$("input");from.type=to.type="date";
+    from.onchange=to.onchange=()=>{setPreset(null);render(true);};
+    const yearSelect=$("select");
+    for(const value of new Set(availableYears)) yearSelect.add(new Option(value,value));
+    yearSelect.value=year;yearSelect.onchange=()=>{if(yearSelect.value!==year)changeYear(yearSelect.value);};
+    const rangeFields=$("div","ol-range-fields");
+    rangeFields.append(field("Year",yearSelect),field("From",from),field("To",to));
+    ranges.append(periodButtons,rangeFields);hero.append(identity,ranges);report.append(hero);
+    const stats=$("div","ol-stats");stats.setAttribute("aria-label","Key performance indicators");
+    const metrics = [
+      ["Net sales","JOD · sales less returns"],
+      ["Active customers","Positive net sales"],
+      ["Items sold","Positive net units"],
+      ["Net units","One SKU only"]
+    ].map(([name,hint])=>{
+      const card=$("article","ol-kpi"), number=$("strong","","—");
+      card.append($("span","",name),number,$("small","",hint));stats.append(card);return number;
+    });
+    report.append(stats);
+    const frame=$("div","ol-frame"), bar=$("div","ol-bar"), info=$("div","ol-info"), tools=$("div","ol-tools");
+    const tally=$("span","ol-tally");tally.setAttribute("role","status");
+    info.append($("strong","","Sales transactions"),tally);
+    bar.append(info,tools);
+    let filters={}, order=columns.map(c=>c.key), sort={key:"date",direction:"desc"}, result=[], page=0, ready=false;
+    const size=75;
+    const resetFilters=()=>{filters={};render(true);};
+    const clear=button("Clear filters","ol-pill",resetFilters);
+    const resetLayout=button("Reset layout","ol-pill",()=>{
+      order=columns.map(c=>c.key);sort={key:"date",direction:"desc"};render(true);scroll.scrollLeft=0;
+    });
+    const jump = (icon,name,x,y) => button(icon,"ol-arrow",()=>scrollByAmount(x,y),name);
+    const arrows=$("div","ol-arrows");
+    arrows.append(jump("←","Scroll columns left",-1,0),jump("→","Scroll columns right",1,0),
+      jump("↑","Scroll rows up",0,-1),jump("↓","Scroll rows down",0,1));
+    tools.append(resetLayout,clear,arrows);frame.append(bar);
+    const chips=$("div","ol-chips");chips.setAttribute("aria-label","Active column filters");frame.append(chips);
+    const scroll=$("div","ol-scroll");scroll.tabIndex=0;scroll.setAttribute("role","region");scroll.setAttribute("aria-label","Scrollable sales transactions");
+    const table=$("table","ol-table");table.setAttribute("aria-label","Old Layout sales transactions");
+    const head=$("thead"),headers=$("tr"),body=$("tbody");head.append(headers);table.append(head,body);scroll.append(table);frame.append(scroll);
+    const footer=$("div","ol-footer"), pageText=$("span");
+    const prev=button("← Previous","ol-pill",()=>{--page;paintRows(true);});
+    const next=button("Next →","ol-pill",()=>{++page;paintRows(true);});
+    footer.append(prev,pageText,next);frame.append(footer);report.append(frame);
+
+    // Use device orientation rather than viewport aspect ratio when the soft keyboard opens.
+    const orientation=matchMedia("(orientation: portrait)");
+    function orient(){
+      const type=root.screen?.orientation?.type;
+      const handheld=Object.hasOwn(document.documentElement.dataset,"dadHandheld") ||
+        (navigator.maxTouchPoints>0 && matchMedia("(pointer: coarse)").matches && Math.min(screen.width,screen.height)<=1024);
+      const portrait=type ? type.startsWith("portrait") :
+        (typeof root.orientation==="number" ? root.orientation%180===0 : orientation.matches);
+      gate.hidden=!(handheld&&portrait);
+      report.hidden=!gate.hidden;
+      if(!gate.hidden && menu.open) menu.close();
+      if(gate.hidden && !section.hidden && !ready){ready=true;render(true);}
+    }
+    const menu=$("dialog","ol-menu");menu.setAttribute("aria-labelledby","olMenuTitle");section.append(menu);
+    menu.addEventListener("click",event=>{if(event.target===menu)menu.close();});
+    function scrollByAmount(x,y){
+      scroll.scrollBy({left:x*Math.max(120,scroll.clientWidth*.68),top:y*Math.max(100,scroll.clientHeight*.70),
+        behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    }
+    function paintRows(resetScroll=false){
+      const pages=Math.max(1,Math.ceil(result.length/size));
+      page=Math.min(pages-1,Math.max(0,page));
+      const start=page*size,end=Math.min(start+size,result.length);
+      const fragment=document.createDocumentFragment();
+      for(let i=start;i<end;i++){
+        const row=result[i], line=$("tr");
+        for(const key of order){
+          const value=valueLabel(row,key), cell=$("td",byKey[key].type==="number"?"ol-number":"");
+          if(key==="month"||key==="date")cell.classList.add("ol-date");
+          if(byKey[key].type==="number"&&row[key]<0)cell.classList.add("ol-negative");
+          const text=$("bdi","",value);text.dir="auto";cell.title=value;cell.append(text);line.append(cell);
+        }
+        fragment.append(line);
+      }
+      if(!result.length){
+        const row=$("tr"), cell=$("td","ol-empty",from.value&&to.value&&from.value<=to.value?
+          "No transactions match these filters.":"Choose a valid date range.");
+        cell.colSpan=columns.length;row.append(cell);fragment.append(row);
+      }
+      body.replaceChildren(fragment);
+      pageText.textContent=result.length?quantity.format(start+1)+"–"+quantity.format(end)+" of "+quantity.format(result.length):"0 transactions";
+      prev.disabled=page===0;next.disabled=page>=pages-1;
+      if(resetScroll)scroll.scrollTop=0;
+    }
+    function paintHead(){
+      headers.replaceChildren();
+      for(const key of order){
+        const th=$("th");th.scope="col";th.dataset.col=key;
+        if(sort.key===key)th.setAttribute("aria-sort",sort.direction==="asc"?"ascending":"descending");
+        const control=button("","ol-column",()=>openColumn(key),"Filter and sort "+byKey[key].label);
+        control.setAttribute("aria-haspopup","dialog");control.dataset.column=key;
+        if(active(filters[key]))control.classList.add("ol-filtered");
+        const icon=$("span","ol-filter-icon",active(filters[key])?"●":"▾");icon.setAttribute("aria-hidden","true");
+        control.append($("span","",byKey[key].label));
+        if(sort.key===key){const mark=$("span","ol-sort-mark",sort.direction==="asc"?"↑":"↓");mark.setAttribute("aria-hidden","true");control.append(mark);}
+        control.append(icon);th.append(control);headers.append(th);
+      }
+    }
+    function render(reset){
+      if(section.hidden || report.hidden) {ready=false;return;}
+      ready=true;
+      const matched=select(rows,from.value,to.value,filters);
+      result=sorted(matched,sort);
+      if(reset)page=0;
+      const total=root.Sales.metrics(matched), oneSku=matched.length>0&&matched.every(row=>row.item===matched[0].item);
+      metrics[0].textContent=decimal.format(total.net);
+      metrics[1].textContent=quantity.format(total.customers);
+      metrics[2].textContent=quantity.format(total.items);
+      metrics[3].textContent=oneSku?quantity.format(total.units):"—";
+      tally.textContent=quantity.format(result.length)+" lines";
+      chips.replaceChildren();
+      for(const [key,value] of Object.entries(filters)) if(active(value)){
+        const detail = value instanceof Set ? quantity.format(value.size)+" selected" :
+          [value.min!==null?"≥ "+(key==="date"?dateLabel(value.min):quantity.format(value.min)):"",
+           value.max!==null?"≤ "+(key==="date"?dateLabel(value.max):quantity.format(value.max)):""].filter(Boolean).join(" · ");
+        chips.append(button(byKey[key].label+": "+detail+" ×","ol-chip",()=>{delete filters[key];render(true);},"Clear "+byKey[key].label+" filter"));
+      }
+      chips.hidden=!chips.childElementCount;clear.disabled=!chips.childElementCount;
+      paintHead();paintRows(reset);
+    }
+    function openColumn(key){
+      const {label:title}=byKey[key];
+      menu.replaceChildren();
+      const top=$("div","ol-menu-top"), heading=$("h3","",title);heading.id="olMenuTitle";
+      top.append(heading,button("×","ol-arrow",()=>menu.close(),"Close column options"));
+      const sorts=$("div","ol-menu-actions"), moves=$("div","ol-menu-actions");
+      const orderChange=direction=>{sort={key,direction};menu.close();render(true);headers.querySelector('[data-column="'+key+'"]')?.focus({preventScroll:true});};
+      for(const [direction,caption] of [["asc","↑ Ascending"],["desc","↓ Descending"]]){
+        const control=button(caption,"ol-pill",()=>orderChange(direction));control.setAttribute("aria-pressed",String(sort.key===key&&sort.direction===direction));sorts.append(control);
+      }
+      for(const [offset,caption] of [[-1,"← Move column left"],[1,"Move column right →"]]){
+        const index=order.indexOf(key), dest=index+offset;
+        const control=button(caption,"ol-pill",()=>{
+          [order[index],order[dest]]=[order[dest],order[index]];menu.close();render(false);
+          const focus=headers.querySelector('[data-column="'+key+'"]');focus?.focus();
+        });
+        control.disabled=dest<0||dest>=order.length;moves.append(control);
+      }
+      menu.append(top,sorts,moves,$("div","ol-menu-label","Filter values"));
+      let read;
+      const stored=filters[key];
+      if(isRange(key)){
+        const min=$("input"),max=$("input");min.type=max.type=key==="date"?"date":"number";
+        min.step=max.step="any";min.value=stored?.min??"";max.value=stored?.max??"";
+        const grid=$("div","ol-range-fields");grid.append(field(key==="date"?"From":"Minimum",min),field(key==="date"?"To":"Maximum",max));menu.append(grid);
+        read=()=>{
+          const pick=input=>input.value===""?null:(key==="date"?input.value:input.valueAsNumber);
+          if(!min.reportValidity()||!max.reportValidity())return;
+          const filter={min:pick(min),max:pick(max)};
+          if(filter.min!==null&&filter.max!==null&&filter.min>filter.max){
+            max.setCustomValidity("The maximum must be at least the minimum.");max.reportValidity();max.setCustomValidity("");return;
+          }
+          return filter;
+        };
+      }else{
+        const selected=new Set(stored??[]);
+        const choices=new Map();
+        const optionLabel=row=>key==="month"?(valueLabel(row,key)+" · "+(months[Number(valueLabel(row,key))-1]??"")+" "+row.month?.slice(0,4)):String(label(row,key)||"—");
+        for(const row of select(rows,from.value,to.value,filters,key))choices.set(row[key],optionLabel(row));
+        if(selected.size)for(const row of rows)if(selected.has(row[key])&&!choices.has(row[key]))choices.set(row[key],optionLabel(row));
+        const options=[...choices].sort((a,b)=>compare(a[1],b[1]));
+        const search=$("input");search.type="search";search.placeholder="Search "+title;search.setAttribute("aria-label","Search "+title);
+        const list=$("div","ol-options"), summary=$("div","ol-options-summary");
+        function paint(){
+          const term=searchKey(search.value), matches=options.filter(([value,text])=>searchKey(text).includes(term)||(key==="customer"&&searchKey(value).includes(term)));
+          list.replaceChildren();summary.textContent=quantity.format(selected.size)+" selected";
+          for(const [value,text] of matches.slice(0,180)){
+            const line=$("label","ol-option"),input=$("input"),content=$("bdi","",text);input.type="checkbox";input.checked=selected.has(value);
+            input.onchange=()=>{if(input.checked)selected.add(value);else selected.delete(value);summary.textContent=quantity.format(selected.size)+" selected";};
+            content.dir="auto";line.append(input,content);list.append(line);
+          }
+          if(!matches.length)list.append($("p","","No matching values."));
+          if(matches.length>180)list.append($("p","","Showing the first 180 results. Search to narrow the list."));
+        }
+        search.oninput=paint;paint();menu.append(search,summary,list);
+        read=()=>selected;
+      }
+      const actions=$("div","ol-menu-foot");
+      function apply(clear){
+        const value=clear?null:read();
+        if(!clear&&value===undefined)return;
+        if(active(value))filters[key]=value;else delete filters[key];
+        menu.close();render(true);
+        headers.querySelector('[data-column="'+key+'"]')?.focus({preventScroll:true});
+      }
+      actions.append(button("Clear column filter","ol-pill",()=>apply(true)),button("Apply filter","ol-primary",()=>apply(false)));
+      menu.append(actions);menu.showModal();
+    }
+    orientation.addEventListener?.("change",orient);
+    root.screen?.orientation?.addEventListener?.("change",orient);
+    root.addEventListener("resize",orient);
+    section.addEventListener("old-layout-open",()=>{
+      if(!from.value){const chosen=initialPeriod?.();const bounds=root.SalesYears.bounds(years,year);
+        from.value=chosen?.from||bounds.month;to.value=chosen?.to||bounds.end;setPreset(chosen?.period??"month");}
+      orient();if(!report.hidden&&!ready)render(true);
+    });
+    return section;
+  }
+  root.DadOldLayout={columns,select,sorted,valueLabel,mount};
+  if(typeof module!=="undefined")module.exports=root.DadOldLayout;
+})(typeof window!=="undefined" ? window : globalThis);

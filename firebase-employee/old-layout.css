@@ -1,0 +1,122 @@
+/* Scoped to Old Layout; the existing dashboard tables keep their styling. */
+#oldLayout {
+  --ol-ink:#15343c;
+  --ol-muted:#516c74;
+  --ol-teal:#08776f;
+  --ol-line:#dce9e8;
+  color:var(--ol-ink);
+  margin:0 0 28px;
+  min-width:0;
+  font-variant-numeric:tabular-nums;
+}
+#oldLayout .ol-hero {
+  display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:18px 28px;
+  padding:clamp(18px,3vw,37px);border-radius:22px;
+  background:radial-gradient(ellipse at 96% 0%,#10857a 0%,transparent 65%),linear-gradient(130deg,#0d2932,#0d5553);
+  color:#fff;box-shadow:0 15px 36px #1434401a;
+}
+#oldLayout .ol-eyebrow {font-size:.7rem;letter-spacing:.19em;font-weight:800;color:#adf2e2}
+#oldLayout .ol-identity h2 {color:#fff;font-size:clamp(1.7rem,4vw,2.65rem);line-height:1.08;margin:.35rem 0 .45rem;letter-spacing:-.035em}
+#oldLayout .ol-identity p {color:#d8eded;margin:0;font-size:.89rem}
+#oldLayout .ol-ranges {display:grid;gap:8px}
+#oldLayout .ol-periods,#oldLayout .ol-range-fields {display:flex;flex-wrap:wrap;gap:8px}
+#oldLayout .ol-range-fields label {display:grid;gap:3px;min-width:0;align-content:start}
+#oldLayout .ol-range-fields span {font-size:.72rem;font-weight:800}
+#oldLayout .ol-range-fields :is(input,select),#oldLayout .ol-menu input[type=search] {
+  max-width:100%;min-height:40px;border:1px solid #c6dedc;border-radius:9px;
+  background:#fff;color:var(--ol-ink);padding:6px 9px;font-size:.83rem;
+}
+#oldLayout .ol-range-fields input[type=date] {max-width:150px}
+#oldLayout .ol-periods button {
+  border:1px solid #d3fff370;border-radius:999px;color:#fff;background:transparent;
+  min-height:36px;line-height:1.1;padding:7px 15px;font-weight:800;
+}
+#oldLayout .ol-periods button[aria-pressed=true] {background:#dcfff5;color:#074b43;border-color:#dcfff5}
+#oldLayout .ol-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+#oldLayout .ol-kpi {
+  min-width:0;display:grid;gap:3px;align-content:start;padding:clamp(10px,1.8vw,18px);
+  border:1px solid var(--ol-line);border-left:3px solid #60b9aa;background:#fff;
+  border-radius:13px;box-shadow:0 7px 19px #1c4b4e09;
+}
+#oldLayout .ol-kpi:first-child {background:#eaf8f4;border-left-color:#078b77}
+#oldLayout .ol-kpi span {font-size:.78rem;font-weight:800;color:#285662}
+#oldLayout .ol-kpi strong {display:block;font-size:clamp(.95rem,2.2vw,1.55rem);line-height:1.25;overflow-wrap:anywhere;color:#104e4a}
+#oldLayout .ol-kpi small {color:var(--ol-muted);line-height:1.35}
+#oldLayout .ol-frame {border-radius:16px;border:1px solid var(--ol-line);background:white;overflow:hidden;box-shadow:0 11px 28px #1434400d}
+#oldLayout .ol-bar,#oldLayout .ol-footer {
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:9px;
+  padding:10px 13px;
+}
+#oldLayout .ol-info,#oldLayout .ol-tools,#oldLayout .ol-arrows {display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
+#oldLayout .ol-tally {font-size:.74rem;color:var(--ol-muted);font-weight:750}
+#oldLayout :is(.ol-pill,.ol-arrow,.ol-chip,.ol-primary) {
+  display:inline-flex;align-items:center;justify-content:center;min-height:38px;line-height:1.15;
+  border:1px solid var(--ol-line);border-radius:9px;background:#f5fbfa;color:#134842;padding:7px 10px;
+  font-family:inherit;font-size:.77rem;font-weight:750;
+}
+#oldLayout .ol-arrow {min-width:37px;font-size:1rem;padding-inline:7px}
+#oldLayout .ol-primary {background:#08685f;color:#fff;border-color:#08685f}
+#oldLayout :is(.ol-pill,.ol-arrow,.ol-chip,.ol-primary):not(:disabled):hover,
+#oldLayout .ol-pill[aria-pressed=true] {background:#d9f3ec;color:#104e45;border-color:#9dccc2}
+#oldLayout :is(button,input,select,.ol-scroll):focus-visible {outline:2px solid #0b807b;outline-offset:2px}
+#oldLayout .ol-column:focus-visible {outline:2px solid #d9fff4;outline-offset:-3px}
+#oldLayout button:disabled {opacity:.45;cursor:default}
+#oldLayout .ol-chips {display:flex;flex-wrap:wrap;gap:5px;padding:0 13px 9px}
+#oldLayout .ol-chip {min-height:30px;color:#12685c;background:#eaf9f4;border-radius:999px}
+#oldLayout .ol-scroll {width:100%;max-height:58vh;max-height:58svh;min-height:105px;overflow:auto;border-block:1px solid var(--ol-line);overscroll-behavior:contain;scrollbar-color:#68a89d #e8f3f0;scrollbar-width:thin}
+#oldLayout .ol-table {display:table;width:100%;min-width:930px;table-layout:auto;border-collapse:separate;border-spacing:0;font-size:.79rem;line-height:1.4;direction:ltr}
+#oldLayout .ol-table :is(thead,tbody) {display:table-row-group;margin:0}
+#oldLayout .ol-table thead {display:table-header-group}
+#oldLayout .ol-table tr {display:table-row;margin:0;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none}
+#oldLayout .ol-table :is(th,td) {display:table-cell;white-space:nowrap;text-align:start;margin:0;border:0;border-right:1px solid #e1ecea;vertical-align:middle}
+#oldLayout .ol-table td::before {content:none;display:none}
+#oldLayout .ol-table th {position:sticky;top:0;z-index:2;background:#0d625b;color:#fff;padding:0;border-right-color:#ffffff35}
+#oldLayout .ol-table td {color:var(--ol-ink);padding:8px 11px;line-height:1.45;font-size:.79rem;border-bottom:1px solid #e5eeee}
+#oldLayout .ol-table tr:nth-child(even) td {background:#f1f8f7}
+#oldLayout .ol-table tbody tr:hover td {background:#e0f3ee}
+#oldLayout .ol-table td:is(.ol-number,.ol-date) {text-align:end}
+#oldLayout .ol-table td.ol-negative {color:#9c233b;font-weight:800}
+#oldLayout .ol-table td.ol-empty {text-align:center;padding:25px 12px}
+#oldLayout .ol-column {
+  width:100%;min-height:43px;display:flex;align-items:center;justify-content:space-between;gap:6px;
+  border:0;border-radius:0;background:transparent;padding:8px 9px;line-height:1.1;font-size:.75rem;color:#fff;
+}
+#oldLayout .ol-column:hover,#oldLayout .ol-column.ol-filtered {background:#13776c;color:#fff}
+#oldLayout .ol-filter-icon {display:grid;place-items:center;background:#ffffff26;min-width:20px;height:20px;border-radius:6px}
+#oldLayout .ol-filtered .ol-filter-icon {background:#daf7e9;color:#0a554b}
+#oldLayout .ol-sort-mark {color:#a4f5db}
+#oldLayout .ol-footer {justify-content:center;font-size:.78rem;color:var(--ol-muted)}
+#oldLayout .ol-rotate {text-align:center;border:1px solid var(--ol-line);padding:clamp(25px,8vw,50px) 16px;border-radius:22px;background:linear-gradient(140deg,#fff,#e7f7f3)}
+#oldLayout .ol-rotate h2,#oldLayout .ol-rotate p {margin:.45rem 0}
+#oldLayout .ol-rotate-icon {font-size:2rem;line-height:1;display:inline-grid;place-items:center;width:53px;height:53px;border-radius:15px;background:#d1eee7;color:#107066}
+#oldLayout .ol-menu {
+  width:min(455px,calc(100% - 24px));max-height:calc(100% - 20px);margin:auto;padding:14px;
+  border:1px solid var(--ol-line);border-radius:16px;color:var(--ol-ink);background:#fff;
+  box-shadow:0 22px 65px #06262375;overflow:auto;
+}
+#oldLayout .ol-menu::backdrop {background:#10272bd0}
+#oldLayout .ol-menu-top,#oldLayout .ol-menu-actions,#oldLayout .ol-menu-foot {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#oldLayout .ol-menu-top {justify-content:space-between}
+#oldLayout .ol-menu h3 {margin:0;font-size:1.12rem;color:var(--ol-ink)}
+#oldLayout .ol-menu-actions {margin:5px 0}
+#oldLayout .ol-menu-foot {margin-top:10px;justify-content:space-between}
+#oldLayout .ol-menu-label {margin:7px 0 3px;font-size:.78rem;font-weight:800}
+#oldLayout .ol-menu input[type=search] {width:100%}
+#oldLayout .ol-options-summary {font-size:.76rem;margin:4px 0;color:var(--ol-muted)}
+#oldLayout .ol-options {max-height:26vh;max-height:26svh;min-height:55px;overflow:auto;border:1px solid var(--ol-line);border-radius:9px;padding:4px}
+#oldLayout .ol-option {display:flex;align-items:center;gap:9px;min-height:36px;border-radius:6px;padding:2px 7px;cursor:pointer}
+#oldLayout .ol-option:hover {background:#eaf8f4}
+#oldLayout .ol-option input {accent-color:var(--ol-teal);min-width:17px;min-height:17px}
+#oldLayout .ol-options p {margin:4px 6px;font-size:.77rem}
+@media(max-height:550px) and (orientation:landscape) {
+  #oldLayout .ol-hero {padding:13px;gap:10px}
+  #oldLayout .ol-kpi {padding:8px}
+  #oldLayout .ol-scroll {max-height:60svh}
+  #oldLayout .ol-arrow {min-width:42px;min-height:42px}
+}
+@media(max-width:680px) {
+  #dashboard .mobile-nav:has([data-tab="old-layout"]) {grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(max-width:680px) {
+  #dashboard .mobile-nav:has([data-section="overview"]):has([data-tab="old-layout"]) {grid-template-columns:repeat(4,minmax(0,1fr))!important}
+}
