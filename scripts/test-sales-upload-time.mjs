@@ -16,6 +16,11 @@ assert.equal(salesUploadLabel(stamp("2026-12-09T14:15:00Z")),"Update at 09/12/20
 assert.equal(salesUploadLabel(null),"Update time unavailable");
 assert.equal(salesUploadLabel({toMillis:()=>Number.NaN}),"Update time unavailable");
 assert.equal(salesUploadLabel({toMillis(){throw Error("invalid")}}),"Update time unavailable");
+const thursday=Date.parse("2026-12-10T09:00:00+03:00"),monday=Date.parse("2026-12-14T00:00:00+03:00");
+assert.equal(salesUploadLabel(null,"2026",thursday),"Update at 10/12/2026 09:00 AM (temporary)");
+assert.equal(salesUploadLabel(null,"2025",thursday),"Update time unavailable");
+assert.equal(salesUploadLabel(null,"2026",monday),"Update time unavailable");
+assert.equal(salesUploadLabel(stamp("2026-12-13T08:24:00+03:00"),"2026",thursday),"Update at 13/12/2026 08:24 AM");
 const read=path=>readFile(new URL("../"+path,import.meta.url),"utf8");
 const release=await read("firebase-admin/daily-update.js");
 assert.match(release,/if\(!p\.writes\)return \{writes:0,verified:0\}/);
@@ -27,9 +32,9 @@ const sync=await read("firebase-admin/sales-sync.js");
 assert.match(sync,/sourceUploadedAt:m\.sourceUploadedAt\?\?null/);
 const dash=await read("firebase-employee/dashboard.js");
 assert.match(dash,/latest=active\.latest;selectedYear=active\.year/);
-assert.match(dash,/salesUploadLabel\(active\.sourceUploadedAt\)/);
+assert.match(dash,/salesUploadLabel\(active\.sourceUploadedAt,active\.year\)/);
 assert.doesNotMatch(dash,/Latest sales date/);
 for(const role of ["representative","supervisor","country-manager","business-unit-chronic","business-unit-anti-infective"]){
- assert.match(await read("firebase-employee/"+role+".html"),/dashboard\.js\?v=20261210-upload-time/);
+ assert.match(await read("firebase-employee/"+role+".html"),/dashboard\.js\?v=20261210-provisional-time/);
 }
 console.log("PASS: source-change clock, unchanged/no-op/archive clock, legacy fallback, Amman timezone, employee header and all five roles.");
