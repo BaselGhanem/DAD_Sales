@@ -8,7 +8,9 @@
   insights:{month:document.getElementById("oppMonth"),year:document.getElementById("oppYear")}
  };
  if(Object.values(controls).some(group=>!group.month||!group.year))return;
- const view=()=>!sales.hidden?"sales":!insights.hidden?"insights":null;
+ let oldLayout,oldReport;
+ const view=()=>!sales.hidden?"sales":!insights.hidden?"insights":
+  oldLayout&&!oldLayout.hidden&&!oldReport.hidden?"old":null;
  const buttons=[...fab.querySelectorAll("button[data-preset]")];
  const panel=document.getElementById("salesFilterFab");
  const hosts={sales:document.getElementById("chips"),insights:document.getElementById("oppChips")};
@@ -91,13 +93,14 @@
  let lastView=null, preferred=null;
  function selected(group){return ["month","year"].find(key=>group[key].classList.contains("active"))??null;}
  function sync(){
+  bindOldLayout();
   const current=view(), changed=current!==lastView;
   lastView=current;
   if(changed)expanded=false;
   fab.hidden=dashboard.hidden||!current;
   if(fab.hidden){paintFilters(current,false);return;}
   const group=controls[current];
-  const isReady=(current==="sales"?sales:insights).querySelector(".sales-year-picker");
+  const isReady=current==="old"?!!controls.old:(current==="sales"?sales:insights).querySelector(".sales-year-picker");
   if(!isReady){fab.hidden=true;paintFilters(current,false);return;}
   if(changed&&preferred&&selected(group)!==preferred)group[preferred].click();
   const key=selected(group);
@@ -117,6 +120,15 @@
   sync();
  };
  const observer=new MutationObserver(sync);
+ function bindOldLayout(){
+  if(oldLayout)return;
+  const layout=document.getElementById("oldLayout"),report=layout?.querySelector(".ol-report");
+  const month=report?.querySelector('[data-old-preset="month"]'),year=report?.querySelector('[data-old-preset="year"]');
+  if(!month||!year)return;
+  oldLayout=layout;oldReport=report;controls.old={month,year};
+  for(const node of [layout,report])observer.observe(node,{attributes:true,attributeFilter:["hidden"]});
+  for(const node of [month,year])observer.observe(node,{attributes:true,attributeFilter:["class"],childList:true});
+ }
  for(const host of Object.values(hosts))if(host)observer.observe(host,{childList:true});
  for(const node of [dashboard,sales,insights])observer.observe(node,{attributes:true,attributeFilter:["hidden"]});
  for(const group of Object.values(controls))for(const node of Object.values(group))observer.observe(node,{attributes:true,attributeFilter:["class"],childList:true});

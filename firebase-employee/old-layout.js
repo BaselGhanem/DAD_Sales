@@ -7,15 +7,12 @@
     {key:"item",label:"Item Name",type:"text"},
     {key:"value",label:"Value",type:"number"},
     {key:"units",label:"Units",type:"number"},
-    {key:"group",label:"Product Group",type:"text"},
-    {key:"month",label:"Month",type:"month"},
     {key:"date",label:"Transaction Date",type:"date"}
   ];
   const byKey = Object.fromEntries(columns.map(column => [column.key,column]));
   const compare = new Intl.Collator(["en","ar"], {numeric:true,sensitivity:"base"}).compare;
   const decimal = new Intl.NumberFormat("en-GB", {minimumFractionDigits:2,maximumFractionDigits:3});
   const quantity = new Intl.NumberFormat("en-GB", {maximumFractionDigits:6});
-  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   const dateLabel = value => value ? value.split("-").reverse().join("/") : "—";
   const label = (row,key) => key==="customer" ? row.customerName || row.customer : row[key];
   const searchKey = text => String(text??"").normalize("NFKC").toLowerCase()
@@ -24,7 +21,6 @@
     const value = label(row,key);
     if (value==null || value==="") return "—";
     if (key==="date") return dateLabel(value);
-    if (key==="month") return String(Number(value.slice(5)));
     if (key==="value") return decimal.format(value);
     if (key==="units") return quantity.format(value);
     return String(value);
@@ -81,19 +77,20 @@
     const identity=$("div","ol-identity"), h=$("h2","","Old Layout");h.id="oldLayoutTitle";
     identity.append($("div","ol-eyebrow","DAD SALES  /  CLASSIC REPORT"),h,$("p","","Every transaction, in the layout you know."));
     const ranges=$("div","ol-ranges");
-    const periodButtons=$("div","ol-periods");
+    const periodButtons=$("div");periodButtons.hidden=true;
     const applyPeriod=(mode)=>{
       const bounds=root.SalesYears.bounds(years,year);
       from.value=mode==="month"?bounds.month:bounds.start;to.value=bounds.end;
       setPreset(mode);render(true);
     };
     function setPreset(mode){
-      mtd.setAttribute("aria-pressed",String(mode==="month"));
-      ytd.setAttribute("aria-pressed",String(mode==="year"));
+      mtd.classList.toggle("active",mode==="month");
+      ytd.classList.toggle("active",mode==="year");
     }
     const historical=availableYears.some(value=>value>year);
     const mtd=button(historical?root.SalesYears.monthLabel(year,"",years):"MTD","",()=>applyPeriod("month"));
     const ytd=button(historical?"Full year":"YTD","",()=>applyPeriod("year"));
+    mtd.dataset.oldPreset="month";ytd.dataset.oldPreset="year";
     periodButtons.append(mtd,ytd);
     const field=(caption,input)=>{const node=$("label");node.append($("span","",caption),input);return node;};
     const from=$("input"),to=$("input");from.type=to.type="date";
@@ -119,8 +116,10 @@
     const tally=$("span","ol-tally");tally.setAttribute("role","status");
     info.append($("strong","","Sales transactions"),tally);
     bar.append(info,tools);
-    let filters={}, order=columns.map(c=>c.key), sort={key:"date",direction:"desc"}, result=[], page=0, ready=false;
-    const size=75;
+    let filters={}, order=columns.map(c=>c.key), sort={key:"date",direction:"desc"}, result=[], ready=false;
+    // A single continuous list. Use a render window on large account reports to avoid a huge DOM.
+    const rowHeight=38, renderAllLimit=1000, overscan=12;
+    let virtual=false, paintedStart=-1, paintedEnd=-1, paintFrame=0;
     const resetFilters=()=>{filters={};render(true);};
     const clear=button("Clear filters","ol-pill",resetFilters);
     const resetLayout=button("Reset layout","ol-pill",()=>{
@@ -135,10 +134,7 @@
     const scroll=$("div","ol-scroll");scroll.tabIndex=0;scroll.setAttribute("role","region");scroll.setAttribute("aria-label","Scrollable sales transactions");
     const table=$("table","ol-table");table.setAttribute("aria-label","Old Layout sales transactions");
     const head=$("thead"),headers=$("tr"),body=$("tbody");head.append(headers);table.append(head,body);scroll.append(table);frame.append(scroll);
-    const footer=$("div","ol-footer"), pageText=$("span");
-    const prev=button("← Previous","ol-pill",()=>{--page;paintRows(true);});
-    const next=button("Next →","ol-pill",()=>{++page;paintRows(true);});
-    footer.append(prev,pageText,next);frame.append(footer);report.append(frame);
+    report.append(frame);
 
     // Use device orientation rather than viewport aspect ratio when the soft keyboard opens.
     const orientation=matchMedia("(orientation: portrait)");
@@ -159,30 +155,42 @@
       scroll.scrollBy({left:x*Math.max(120,scroll.clientWidth*.68),top:y*Math.max(100,scroll.clientHeight*.70),
         behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
     }
-    function paintRows(resetScroll=false){
-      const pages=Math.max(1,Math.ceil(result.length/size));
-      page=Math.min(pages-1,Math.max(0,page));
-      const start=page*size,end=Math.min(start+size,result.length);
+    function queuePaint(){
+      if(!virtual||paintFrame||!ready||section.hidden||report.hidden)return;
+      paintFrame=root.requestAnimationFrame(()=>{paintFrame=0;paintRows();});
+    }
+    scroll.addEventListener("scroll",queuePaint,{passive:true});
+    function paintRows(force=false){
+      if(section.hidden||report.hidden)return;
+      const start=virtual?Math.max(0,Math.min(result.length-1,Math.floor(scroll.scrollTop/rowHeight))-overscan):0;
+      const end=virtual?Math.min(result.length,start+Math.ceil(scroll.clientHeight/rowHeight)+2*overscan):result.length;
+      if(!force&&start===paintedStart&&end===paintedEnd)return;
+      paintedStart=start;paintedEnd=end;
       const fragment=document.createDocumentFragment();
+      const spacer=height=>{
+        const row=$("tr","ol-spacer"),cell=$("td");
+        row.setAttribute("aria-hidden","true");cell.colSpan=columns.length;
+        cell.style.setProperty("--ol-spacer-height",height+"px");row.append(cell);fragment.append(row);
+      };
+      if(start)spacer(start*rowHeight);
       for(let i=start;i<end;i++){
-        const row=result[i], line=$("tr");
+        const row=result[i], line=$("tr",i%2?"ol-striped":"");
+        if(virtual)line.setAttribute("aria-rowindex",String(i+2));
         for(const key of order){
           const value=valueLabel(row,key), cell=$("td",byKey[key].type==="number"?"ol-number":"");
-          if(key==="month"||key==="date")cell.classList.add("ol-date");
+          if(key==="date")cell.classList.add("ol-date");
           if(byKey[key].type==="number"&&row[key]<0)cell.classList.add("ol-negative");
           const text=$("bdi","",value);text.dir="auto";cell.title=value;cell.append(text);line.append(cell);
         }
         fragment.append(line);
       }
+      if(end<result.length)spacer((result.length-end)*rowHeight);
       if(!result.length){
         const row=$("tr"), cell=$("td","ol-empty",from.value&&to.value&&from.value<=to.value?
           "No transactions match these filters.":"Choose a valid date range.");
         cell.colSpan=columns.length;row.append(cell);fragment.append(row);
       }
       body.replaceChildren(fragment);
-      pageText.textContent=result.length?quantity.format(start+1)+"–"+quantity.format(end)+" of "+quantity.format(result.length):"0 transactions";
-      prev.disabled=page===0;next.disabled=page>=pages-1;
-      if(resetScroll)scroll.scrollTop=0;
     }
     function paintHead(){
       headers.replaceChildren();
@@ -203,7 +211,11 @@
       ready=true;
       const matched=select(rows,from.value,to.value,filters);
       result=sorted(matched,sort);
-      if(reset)page=0;
+      virtual=result.length>renderAllLimit;
+      table.classList.toggle("ol-virtual",virtual);
+      if(virtual)table.setAttribute("aria-rowcount",String(result.length+1));
+      else table.removeAttribute("aria-rowcount");
+      if(reset)scroll.scrollTop=0;
       const total=root.Sales.metrics(matched), oneSku=matched.length>0&&matched.every(row=>row.item===matched[0].item);
       metrics[0].textContent=decimal.format(total.net);
       metrics[1].textContent=quantity.format(total.customers);
@@ -218,7 +230,7 @@
         chips.append(button(byKey[key].label+": "+detail+" ×","ol-chip",()=>{delete filters[key];render(true);},"Clear "+byKey[key].label+" filter"));
       }
       chips.hidden=!chips.childElementCount;clear.disabled=!chips.childElementCount;
-      paintHead();paintRows(reset);
+      paintHead();paintRows(true);
     }
     function openColumn(key){
       const {label:title}=byKey[key];
@@ -257,7 +269,7 @@
       }else{
         const selected=new Set(stored??[]);
         const choices=new Map();
-        const optionLabel=row=>key==="month"?(valueLabel(row,key)+" · "+(months[Number(valueLabel(row,key))-1]??"")+" "+row.month?.slice(0,4)):String(label(row,key)||"—");
+        const optionLabel=row=>String(label(row,key)||"—");
         for(const row of select(rows,from.value,to.value,filters,key))choices.set(row[key],optionLabel(row));
         if(selected.size)for(const row of rows)if(selected.has(row[key])&&!choices.has(row[key]))choices.set(row[key],optionLabel(row));
         const options=[...choices].sort((a,b)=>compare(a[1],b[1]));
@@ -290,11 +302,11 @@
     }
     orientation.addEventListener?.("change",orient);
     root.screen?.orientation?.addEventListener?.("change",orient);
-    root.addEventListener("resize",orient);
+    root.addEventListener("resize",()=>{orient();queuePaint();});
     section.addEventListener("old-layout-open",()=>{
       if(!from.value){const chosen=initialPeriod?.();const bounds=root.SalesYears.bounds(years,year);
         from.value=chosen?.from||bounds.month;to.value=chosen?.to||bounds.end;setPreset(chosen?.period??"month");}
-      orient();if(!report.hidden&&!ready)render(true);
+      orient();if(!report.hidden&&!ready)render(true);else queuePaint();
     });
     return section;
   }
