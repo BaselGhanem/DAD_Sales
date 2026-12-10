@@ -96,8 +96,8 @@ if(typeof Chart===`undefined`)throw Error(`Unable to load page components. Check
 const {loadEmployee,route,logout,monitorEmployee,startEmployeeAnnouncements}=await import(`./source.js?v=20261210-upload-time`);
 const preview=await loadEmployee(pageRole,p=>{if(p.phase===`account`){$(`loaderRepName`).textContent=p.name;$(`loadText`).textContent=`Preparing your sales dashboard`;}else $(`loadText`).textContent=p.downloadedDays?`Updating sales · ${p.downloadedDays} downloaded`:`Checking saved sales · ${p.done}/${p.total} days`;});
 user=preview.user;const accounts=preview.accounts,active=preview.active,latestRevision=preview.available[0]?.revision;
-const {salesUploadLabel}=await import(`../firebase-admin/sales-upload-time.mjs?v=1`);
-const uploadLabel=salesUploadLabel(active.sourceUploadedAt);
+const {salesUploadLabel}=await import(`../firebase-admin/sales-upload-time.mjs?v=2`);
+const uploadLabel=salesUploadLabel(active.sourceUploadedAt,active.year);
 afterLoad=()=>startEmployeeAnnouncements(user,latestRevision);
 if(active.rows.length===0&&active.opportunityRows.length===0){
  const dashboard=$(`dashboard`);dashboard.replaceChildren();
