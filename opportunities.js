@@ -218,7 +218,8 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
  for (const button of tabs) {
   button.addEventListener(`click`, () => {
    showView(button.dataset.tab);
-   if (button.closest(`.mobile-nav`)) $(`dashboard`).scrollIntoView({block: `start`});
+   if (button.dataset.tab === `old-layout` && oldLayout?.hasAttribute(`data-ol-handheld`)) oldLayout.scrollIntoView({block: `start`});
+   else if (button.closest(`.mobile-nav`)) $(`dashboard`).scrollIntoView({block: `start`});
   });
  }
  for (const button of mobileButtons.filter(button => button.dataset.section)) {

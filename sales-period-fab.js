@@ -9,6 +9,8 @@
  };
  if(Object.values(controls).some(group=>!group.month||!group.year))return;
  let oldLayout,oldReport;
+ const originalFabPosition=document.createComment("sales period position");
+ fab.before(originalFabPosition);
  const view=()=>!sales.hidden?"sales":!insights.hidden?"insights":
   oldLayout&&!oldLayout.hidden&&!oldReport.hidden?"old":null;
  const buttons=[...fab.querySelectorAll("button[data-preset]")];
@@ -96,13 +98,16 @@
   bindOldLayout();
   const current=view(), changed=current!==lastView;
   lastView=current;
+  const slot=current==="old"&&oldLayout.hasAttribute("data-ol-handheld")?oldReport.querySelector(".ol-fab-slot"):null;
+  if(slot&&fab.parentNode!==slot)slot.append(fab);
+  else if(!slot&&fab.previousSibling!==originalFabPosition)originalFabPosition.after(fab);
   if(changed)expanded=false;
   fab.hidden=dashboard.hidden||!current;
   if(fab.hidden){paintFilters(current,false);return;}
   const group=controls[current];
   const isReady=current==="old"?!!controls.old:(current==="sales"?sales:insights).querySelector(".sales-year-picker");
   if(!isReady){fab.hidden=true;paintFilters(current,false);return;}
-  if(changed&&preferred&&selected(group)!==preferred)group[preferred].click();
+  if(current!=="old"&&changed&&preferred&&selected(group)!==preferred)group[preferred].click();
   const key=selected(group);
   for(const button of buttons){
    const period=button.dataset.preset,active=period===key;
@@ -115,7 +120,7 @@
  for(const button of buttons)button.onclick=()=>{
   const current=view(),period=button.dataset.preset;
   if(!current)return;
-  preferred=period;
+  if(current!=="old")preferred=period;
   if(selected(controls[current])!==period)controls[current][period].click();
   sync();
  };
@@ -126,7 +131,7 @@
   const month=report?.querySelector('[data-old-preset="month"]'),year=report?.querySelector('[data-old-preset="year"]');
   if(!month||!year)return;
   oldLayout=layout;oldReport=report;controls.old={month,year};
-  for(const node of [layout,report])observer.observe(node,{attributes:true,attributeFilter:["hidden"]});
+  for(const node of [layout,report])observer.observe(node,{attributes:true,attributeFilter:["hidden","data-ol-handheld"]});
   for(const node of [month,year])observer.observe(node,{attributes:true,attributeFilter:["class"],childList:true});
  }
  for(const host of Object.values(hosts))if(host)observer.observe(host,{childList:true});

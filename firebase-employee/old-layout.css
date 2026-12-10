@@ -140,3 +140,38 @@
 @media(max-width:680px) {
   #dashboard .mobile-nav:has([data-section="overview"]):has([data-tab="old-layout"]) {grid-template-columns:repeat(4,minmax(0,1fr))!important}
 }
+
+/* In landscape on handhelds the page itself scrolls; no second vertical pane. */
+#oldLayout .ol-mobile-strip,#oldLayout .ol-mobile-details {display:none}
+#oldLayout[data-ol-handheld] .ol-frame,#oldLayout[data-ol-handheld] .ol-scroll {
+  overflow:visible;
+}
+#oldLayout[data-ol-handheld] .ol-scroll {max-height:none;min-height:0}
+#oldLayout[data-ol-handheld] .ol-table {min-width:0}
+#oldLayout[data-ol-handheld] .ol-table thead th {top:env(safe-area-inset-top,0px)}
+#oldLayout[data-ol-handheld] .ol-column > span:first-child {overflow-wrap:anywhere}
+#oldLayout[data-ol-handheld] .ol-arrows,#oldLayout[data-ol-handheld] .ol-stats,#oldLayout[data-ol-handheld] .ol-info .ol-tally {
+  display:none!important;
+}
+#oldLayout[data-ol-handheld] .ol-hero {padding:9px 12px;border-radius:13px;align-items:center}
+#oldLayout[data-ol-handheld] .ol-identity h2 {font-size:1.28rem;margin:0}
+#oldLayout[data-ol-handheld] .ol-identity :is(p,.ol-eyebrow) {display:none}
+#oldLayout[data-ol-handheld] .ol-range-fields :is(input,select) {min-height:32px;font-size:.75rem}
+#oldLayout[data-ol-handheld] .ol-range-fields label {gap:1px}
+#oldLayout[data-ol-handheld] .ol-mobile-strip,#oldLayout[data-ol-handheld] .ol-mobile-details {
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;
+  margin:7px 0;padding:6px 10px;border-radius:10px;background:#edf8f4;border:1px solid var(--ol-line);
+}
+#oldLayout[data-ol-handheld] .ol-mobile-details {background:#fff;gap:6px 20px}
+#oldLayout .ol-quick-stat {display:flex;align-items:baseline;gap:4px 6px;flex-wrap:wrap}
+#oldLayout .ol-quick-stat span {font-size:.72rem;font-weight:700;color:var(--ol-muted)}
+#oldLayout .ol-quick-stat strong {color:#104e4a;font-size:.87rem;line-height:1.1}
+#oldLayout .ol-details-toggle::after {content:"▾";margin-inline-start:4px}
+#oldLayout .ol-details-toggle[aria-expanded="true"]::after {content:"▴"}
+#oldLayout .ol-fab-slot {margin-inline-start:auto}
+#dashboard #oldLayout .ol-fab-slot .sales-period-fab {position:static;box-shadow:none;backdrop-filter:none}
+#oldLayout[data-ol-handheld] .ol-bar {padding-block:5px}
+
+#oldLayout .ol-rotate-action {min-height:44px;padding-inline:24px;margin-top:8px}
+#oldLayout .ol-rotate-status {max-width:360px;margin:9px auto 0;color:var(--ol-muted);font-size:.82rem}
+#oldLayout .ol-unlock-rotate {min-height:34px}

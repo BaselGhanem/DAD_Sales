@@ -42,7 +42,7 @@
       return order*(typeof x==="number"&&typeof y==="number"?x-y:compare(String(x??""),String(y??"")));
     });
   }
-  function mount({rows,years,year,availableYears=[year],changeYear,initialPeriod}) {
+  function mount({rows,years,year,availableYears=[year],changeYear}) {
     const dashboard=document.getElementById("dashboard"), sales=document.getElementById("salesView");
     if (!dashboard || !sales) return null;
     const $ = (tag,classes,content) => {
@@ -68,8 +68,10 @@
     const section=$("section","old-layout");section.id="oldLayout";section.hidden=true;section.setAttribute("aria-label","Old Layout");
     sales.after(section);
     const gate=$("div","ol-rotate");
-    gate.append($("span","ol-rotate-icon","⟳"),$("h2","","Rotate your device"),$("p","","Turn your device sideways to open Old Layout. Your filters stay in place."));
-    gate.setAttribute("role","status");
+    const rotateAction=button("Rotate","ol-primary ol-rotate-action",rotateScreen);
+    const rotateStatus=$("p","ol-rotate-status");rotateStatus.setAttribute("role","status");rotateStatus.hidden=true;
+    gate.append($("span","ol-rotate-icon","⟳"),$("h2","","Rotate your device"),
+      $("p","","Tap Rotate to open Old Layout in landscape."),rotateAction,rotateStatus);
     const report=$("div","ol-report");
     section.append(gate,report);
     const hero=$("div","ol-hero");
@@ -99,7 +101,9 @@
     yearSelect.value=year;yearSelect.onchange=()=>{if(yearSelect.value!==year)changeYear(yearSelect.value);};
     const rangeFields=$("div","ol-range-fields");
     rangeFields.append(field("Year",yearSelect),field("From",from),field("To",to));
-    ranges.append(periodButtons,rangeFields);hero.append(identity,ranges);report.append(hero);
+    const unlockRotate=button("Unlock rotation","ol-pill ol-unlock-rotate",leaveRotation);
+    unlockRotate.hidden=true;
+    ranges.append(periodButtons,rangeFields);hero.append(identity,ranges,unlockRotate);report.append(hero);
     const stats=$("div","ol-stats");stats.setAttribute("aria-label","Key performance indicators");
     const metrics = [
       ["Net sales","JOD · sales less returns"],
@@ -110,7 +114,23 @@
       const card=$("article","ol-kpi"), number=$("strong","","—");
       card.append($("span","",name),number,$("small","",hint));stats.append(card);return number;
     });
-    report.append(stats);
+    const mobileStats=$("div","ol-mobile-strip");
+    const mobileNet=$("strong","","—"), mobileCount=$("strong","","0");
+    const quickMetric=(text,value)=>{
+      const node=$("div","ol-quick-stat");node.append($("span","",text),value);return node;
+    };
+    const detailsToggle=button("Details","ol-pill ol-details-toggle",()=>{
+      const hidden=!mobileDetails.hidden;
+      mobileDetails.hidden=hidden;detailsToggle.setAttribute("aria-expanded",String(!hidden));
+    });
+    detailsToggle.setAttribute("aria-label","Details");detailsToggle.setAttribute("aria-expanded","false");detailsToggle.setAttribute("aria-controls","oldLayoutMobileDetails");
+    const mobileDetails=$("div","ol-mobile-details");mobileDetails.id="oldLayoutMobileDetails";mobileDetails.hidden=true;
+    const extraMetrics=["Active customers","Items sold","Net units"].map(text=>{
+      const value=$("strong","","—");mobileDetails.append(quickMetric(text,value));return value;
+    });
+    const fabSlot=$("div","ol-fab-slot");
+    mobileStats.append(quickMetric("Net sales · JOD",mobileNet),quickMetric("Transactions",mobileCount),detailsToggle,fabSlot);
+    report.append(stats,mobileStats,mobileDetails);
     const frame=$("div","ol-frame"), bar=$("div","ol-bar"), info=$("div","ol-info"), tools=$("div","ol-tools");
     const tally=$("span","ol-tally");tally.setAttribute("role","status");
     info.append($("strong","","Sales transactions"),tally);
@@ -144,11 +164,73 @@
         (navigator.maxTouchPoints>0 && matchMedia("(pointer: coarse)").matches && Math.min(screen.width,screen.height)<=1024);
       const portrait=type ? type.startsWith("portrait") :
         (typeof root.orientation==="number" ? root.orientation%180===0 : orientation.matches);
+      section.toggleAttribute("data-ol-handheld",handheld);
+      scroll.tabIndex=handheld?-1:0;
       gate.hidden=!(handheld&&portrait);
       report.hidden=!gate.hidden;
       if(!gate.hidden && menu.open) menu.close();
       if(gate.hidden && !section.hidden && !ready){ready=true;render(true);}
     }
+    let ownsFullscreen=false, ownsLock=false, rotating=false;
+    const stillHere=()=>!dashboard.hidden&&!section.hidden;
+    function rotationFeedback(text){rotateStatus.textContent=text;rotateStatus.hidden=!text;}
+    async function leaveRotation(){
+      if(ownsLock){
+        ownsLock=false;
+        try{root.screen?.orientation?.unlock?.();}catch{/* Allow manual rotation if unsupported. */}
+      }
+      unlockRotate.hidden=true;
+      if(ownsFullscreen){
+        ownsFullscreen=false;
+        if(document.fullscreenElement===document.documentElement){
+          try{await document.exitFullscreen();}catch{/* It may already be exiting. */}
+        }
+      }
+      orient();
+    }
+    async function rotateScreen(){
+      if(rotating||!stillHere())return;
+      const system=root.screen?.orientation;
+      const node=document.documentElement;
+      const canFullscreen=()=>!document.fullscreenElement&&typeof node.requestFullscreen==="function"&&document.fullscreenEnabled!==false;
+      const installed=navigator.standalone===true||matchMedia("(display-mode: standalone)").matches||
+        matchMedia("(display-mode: fullscreen)").matches;
+      const goFullscreen=async()=>{await node.requestFullscreen();ownsFullscreen=document.fullscreenElement===node;};
+      const manual="This device can’t rotate from inside the app. Turn off rotation lock, then turn your phone sideways.";
+      if(typeof system?.lock!=="function"){rotationFeedback(manual);return;}
+      rotating=true;rotateAction.disabled=true;rotationFeedback("Switching to landscape…");
+      try{
+        // Mobile browser tabs commonly require fullscreen before accepting orientation lock.
+        if(!installed&&canFullscreen())await goFullscreen();
+        if(!stillHere()){await leaveRotation();return;}
+        try{await system.lock("landscape");}
+        catch(error){
+          if(!stillHere()||!canFullscreen())throw error;
+          await goFullscreen();
+          if(!stillHere()){await leaveRotation();return;}
+          await system.lock("landscape");
+        }
+        ownsLock=true;
+        if(!stillHere()){await leaveRotation();return;}
+        unlockRotate.hidden=false;
+        orient();
+        if(report.hidden)rotationFeedback("The layout opens when the device switches to landscape. If it stays upright, turn your phone sideways.");
+        else {rotationFeedback("");section.scrollIntoView({block:"start"});}
+      }catch{
+        await leaveRotation();
+        if(stillHere()&&report.hidden)rotationFeedback(manual);
+      }finally{rotating=false;rotateAction.disabled=false;}
+    }
+    document.addEventListener("fullscreenchange",()=>{
+      if(ownsFullscreen&&!document.fullscreenElement)void leaveRotation();
+    });
+    const visibility=new MutationObserver(()=>{
+      if(!stillHere()){
+        if(ownsFullscreen||ownsLock)void leaveRotation();
+        rotationFeedback("");
+      }
+    });
+    for(const target of [dashboard,section])visibility.observe(target,{attributes:true,attributeFilter:["hidden"]});
     const menu=$("dialog","ol-menu");menu.setAttribute("aria-labelledby","olMenuTitle");section.append(menu);
     menu.addEventListener("click",event=>{if(event.target===menu)menu.close();});
     function scrollByAmount(x,y){
@@ -157,6 +239,7 @@
     }
     function syncScrollControls(){
       if(section.hidden||report.hidden)return;
+      if(section.hasAttribute("data-ol-handheld")){arrows.hidden=true;return;}
       const hasHorizontal=scroll.scrollWidth-scroll.clientWidth>2;
       const hasVertical=scroll.scrollHeight-scroll.clientHeight>2;
       for(const control of horizontal) control.hidden=!hasHorizontal;
@@ -168,10 +251,16 @@
       paintFrame=root.requestAnimationFrame(()=>{paintFrame=0;paintRows();});
     }
     scroll.addEventListener("scroll",queuePaint,{passive:true});
+    root.addEventListener("scroll",()=>{
+      if(section.hasAttribute("data-ol-handheld"))queuePaint();
+    },{passive:true});
     function paintRows(force=false){
       if(section.hidden||report.hidden)return;
-      const start=virtual?Math.max(0,Math.min(result.length-1,Math.floor(scroll.scrollTop/rowHeight))-overscan):0;
-      const end=virtual?Math.min(result.length,start+Math.ceil(scroll.clientHeight/rowHeight)+2*overscan):result.length;
+      const handheld=section.hasAttribute("data-ol-handheld");
+      const scrolled=handheld?Math.max(0,-body.getBoundingClientRect().top):scroll.scrollTop;
+      const visibleHeight=handheld?root.innerHeight:scroll.clientHeight;
+      const start=virtual?Math.max(0,Math.min(result.length-1,Math.floor(scrolled/rowHeight))-overscan):0;
+      const end=virtual?Math.min(result.length,start+Math.ceil(visibleHeight/rowHeight)+2*overscan):result.length;
       if(!force&&start===paintedStart&&end===paintedEnd)return;
       paintedStart=start;paintedEnd=end;
       const fragment=document.createDocumentFragment();
@@ -224,13 +313,21 @@
       table.classList.toggle("ol-virtual",virtual);
       if(virtual)table.setAttribute("aria-rowcount",String(result.length+1));
       else table.removeAttribute("aria-rowcount");
-      if(reset)scroll.scrollTop=0;
+      if(reset){
+        if(section.hasAttribute("data-ol-handheld")){
+          if(table.getBoundingClientRect().top<0) table.scrollIntoView({block:"start"});
+        }else scroll.scrollTop=0;
+      }
       const total=root.Sales.metrics(matched), oneSku=matched.length>0&&matched.every(row=>row.item===matched[0].item);
       metrics[0].textContent=decimal.format(total.net);
       metrics[1].textContent=quantity.format(total.customers);
       metrics[2].textContent=quantity.format(total.items);
       metrics[3].textContent=oneSku?quantity.format(total.units):"—";
-      tally.textContent=quantity.format(result.length)+" lines";
+      mobileNet.textContent=metrics[0].textContent;
+      mobileCount.textContent=quantity.format(result.length);
+      extraMetrics.forEach((node,index)=>{node.textContent=metrics[index+1].textContent;});
+      extraMetrics[2].title=oneSku?"":"Net units are shown when one SKU is selected.";
+      tally.textContent=mobileCount.textContent+(result.length===1?" line":" lines");
       chips.replaceChildren();
       for(const [key,value] of Object.entries(filters)) if(active(value)){
         const detail = value instanceof Set ? quantity.format(value.size)+" selected" :
@@ -315,8 +412,10 @@
     root.addEventListener("resize",resize);
     if(root.ResizeObserver) new ResizeObserver(()=>{queuePaint();syncScrollControls();}).observe(scroll);
     section.addEventListener("old-layout-open",()=>{
-      if(!from.value){const chosen=initialPeriod?.();const bounds=root.SalesYears.bounds(years,year);
-        from.value=chosen?.from||bounds.month;to.value=chosen?.to||bounds.end;setPreset(chosen?.period??"month");}
+      if(!from.value){
+        const bounds=root.SalesYears.bounds(years,year);
+        from.value=bounds.start;to.value=bounds.end;setPreset("year");
+      }
       orient();if(!report.hidden&&!ready)render(true);else{queuePaint();syncScrollControls();}
     });
     return section;
