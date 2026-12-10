@@ -58,8 +58,8 @@
 #oldLayout button:disabled {opacity:.45;cursor:default}
 #oldLayout .ol-chips {display:flex;flex-wrap:wrap;gap:5px;padding:0 13px 9px}
 #oldLayout .ol-chip {min-height:30px;color:#12685c;background:#eaf9f4;border-radius:999px}
-#oldLayout .ol-scroll {width:100%;max-height:58vh;max-height:58svh;min-height:105px;overflow:auto;border-block:1px solid var(--ol-line);overscroll-behavior:contain;scrollbar-color:#68a89d #e8f3f0;scrollbar-width:thin}
-#oldLayout .ol-table {display:table;width:100%;min-width:720px;table-layout:auto;border-collapse:separate;border-spacing:0;font-size:.79rem;line-height:1.4;direction:ltr}
+#oldLayout .ol-scroll {width:100%;max-height:clamp(169px,calc(100vh - 410px),65vh);max-height:clamp(169px,calc(100svh - 410px),65svh);min-height:105px;overflow:auto;border-block:1px solid var(--ol-line);overscroll-behavior:contain;scrollbar-color:#68a89d #e8f3f0;scrollbar-width:thin}
+#oldLayout .ol-table {display:table;width:100%;min-width:440px;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:.79rem;line-height:1.4;direction:ltr}
 #oldLayout .ol-table :is(thead,tbody) {display:table-row-group;margin:0}
 #oldLayout .ol-table thead {display:table-header-group}
 #oldLayout .ol-table tr {display:table-row;margin:0;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none}
@@ -80,13 +80,22 @@
 #oldLayout .ol-filter-icon {display:grid;place-items:center;background:#ffffff26;min-width:20px;height:20px;border-radius:6px}
 #oldLayout .ol-filtered .ol-filter-icon {background:#daf7e9;color:#0a554b}
 #oldLayout .ol-sort-mark {color:#a4f5db}
-#oldLayout .ol-frame .ol-virtual {table-layout:fixed}
 #oldLayout .ol-virtual :is(th,td) {overflow:hidden;text-overflow:ellipsis}
 #oldLayout .ol-virtual td {height:38px;padding-block:0}
-#oldLayout .ol-virtual th:is([data-col="area"],[data-col="date"]) {width:15%}
-#oldLayout .ol-virtual th:is([data-col="item"],[data-col="customer"]) {width:25%}
-#oldLayout .ol-virtual th[data-col="value"] {width:11%}
-#oldLayout .ol-virtual th[data-col="units"] {width:9%}
+#oldLayout .ol-table th[data-col="area"] {width:14%}
+#oldLayout .ol-table th[data-col="customer"] {width:23%}
+#oldLayout .ol-table th[data-col="item"] {width:24%}
+#oldLayout .ol-table th[data-col="value"] {width:12%}
+#oldLayout .ol-table th[data-col="units"] {width:10.5%}
+#oldLayout .ol-table th[data-col="date"] {width:16.5%}
+#oldLayout .ol-column > span:first-child {min-width:0;white-space:normal;overflow-wrap:normal;text-align:start}
+#oldLayout .ol-filter-icon {flex:none}
+#oldLayout .ol-table td:not(.ol-number,.ol-date,.ol-empty) bdi {
+  display:block;white-space:normal;overflow-wrap:anywhere;
+}
+#oldLayout .ol-virtual td:not(.ol-number,.ol-date) bdi {
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.28;
+}
 #oldLayout .ol-virtual tr.ol-spacer td {
   height:var(--ol-spacer-height);border:0;padding:0;line-height:0;background:transparent;
 }
@@ -113,10 +122,17 @@
 #oldLayout .ol-option:hover {background:#eaf8f4}
 #oldLayout .ol-option input {accent-color:var(--ol-teal);min-width:17px;min-height:17px}
 #oldLayout .ol-options p {margin:4px 6px;font-size:.77rem}
+@media(max-width:850px) {
+  #oldLayout .ol-column {gap:3px;padding-inline:5px;font-size:.72rem}
+  #oldLayout .ol-filter-icon {min-width:15px;height:18px}
+  #oldLayout .ol-table td {padding-inline:6px;font-size:.74rem}
+  #oldLayout .ol-sort-mark {display:none}
+  #oldLayout th[aria-sort] .ol-column {font-weight:800}
+}
 @media(max-height:550px) and (orientation:landscape) {
   #oldLayout .ol-hero {padding:13px;gap:10px}
   #oldLayout .ol-kpi {padding:8px}
-  #oldLayout .ol-scroll {max-height:60svh}
+  #oldLayout .ol-scroll {max-height:min(54svh,max(116px,calc(100svh - 185px)))}
   #oldLayout .ol-arrow {min-width:42px;min-height:42px}
 }
 @media(max-width:680px) {

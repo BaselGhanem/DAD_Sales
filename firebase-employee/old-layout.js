@@ -127,8 +127,9 @@
     });
     const jump = (icon,name,x,y) => button(icon,"ol-arrow",()=>scrollByAmount(x,y),name);
     const arrows=$("div","ol-arrows");
-    arrows.append(jump("←","Scroll columns left",-1,0),jump("→","Scroll columns right",1,0),
-      jump("↑","Scroll rows up",0,-1),jump("↓","Scroll rows down",0,1));
+    const horizontal=[jump("←","Scroll columns left",-1,0),jump("→","Scroll columns right",1,0)];
+    const vertical=[jump("↑","Scroll rows up",0,-1),jump("↓","Scroll rows down",0,1)];
+    arrows.append(...horizontal,...vertical);arrows.hidden=true;
     tools.append(resetLayout,clear,arrows);frame.append(bar);
     const chips=$("div","ol-chips");chips.setAttribute("aria-label","Active column filters");frame.append(chips);
     const scroll=$("div","ol-scroll");scroll.tabIndex=0;scroll.setAttribute("role","region");scroll.setAttribute("aria-label","Scrollable sales transactions");
@@ -154,6 +155,14 @@
     function scrollByAmount(x,y){
       scroll.scrollBy({left:x*Math.max(120,scroll.clientWidth*.68),top:y*Math.max(100,scroll.clientHeight*.70),
         behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    }
+    function syncScrollControls(){
+      if(section.hidden||report.hidden)return;
+      const hasHorizontal=scroll.scrollWidth-scroll.clientWidth>2;
+      const hasVertical=scroll.scrollHeight-scroll.clientHeight>2;
+      for(const control of horizontal) control.hidden=!hasHorizontal;
+      for(const control of vertical) control.hidden=!hasVertical;
+      arrows.hidden=!hasHorizontal&&!hasVertical;
     }
     function queuePaint(){
       if(!virtual||paintFrame||!ready||section.hidden||report.hidden)return;
@@ -191,6 +200,7 @@
         cell.colSpan=columns.length;row.append(cell);fragment.append(row);
       }
       body.replaceChildren(fragment);
+      syncScrollControls();
     }
     function paintHead(){
       headers.replaceChildren();
@@ -302,11 +312,13 @@
     }
     orientation.addEventListener?.("change",orient);
     root.screen?.orientation?.addEventListener?.("change",orient);
-    root.addEventListener("resize",()=>{orient();queuePaint();});
+    const resize=()=>{orient();queuePaint();syncScrollControls();};
+    root.addEventListener("resize",resize);
+    if(root.ResizeObserver) new ResizeObserver(()=>{queuePaint();syncScrollControls();}).observe(scroll);
     section.addEventListener("old-layout-open",()=>{
       if(!from.value){const chosen=initialPeriod?.();const bounds=root.SalesYears.bounds(years,year);
         from.value=chosen?.from||bounds.month;to.value=chosen?.to||bounds.end;setPreset(chosen?.period??"month");}
-      orient();if(!report.hidden&&!ready)render(true);else queuePaint();
+      orient();if(!report.hidden&&!ready)render(true);else{queuePaint();syncScrollControls();}
     });
     return section;
   }
