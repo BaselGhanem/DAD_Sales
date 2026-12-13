@@ -3,7 +3,9 @@ const {premiumConfirm,premiumAlert}=(function sharedDialog(){
   const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=String(txt);return e;};
   function ensureStyle(){
     if(styled)return;styled=true;
-    const l=el(`link`);l.rel=`stylesheet`;l.href=new URL(`./premium-dialog.css?v=1`,import.meta.url).href;document.head.append(l);
+    const href=new URL(`./premium-dialog.css?v=1`,import.meta.url).href;
+    if(Array.from(document.querySelectorAll(`link[rel="stylesheet"]`)).some(link=>link.href===href))return;
+    const l=el(`link`);l.rel=`stylesheet`;l.href=href;document.head.append(l);
   }
   function show(message,{title=`DAD Sales`,tone=`info`,accept=`OK`,cancel=`Cancel`,confirm=false}={}){
     if(active)return Promise.resolve(false);
