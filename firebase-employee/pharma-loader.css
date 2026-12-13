@@ -44,3 +44,11 @@ html[data-entry-mode="install"] #loader.dad-pharma{display:none!important}
 @media(max-height:580px){.dad-pharma-content{gap:6px;padding-bottom:46px}.dad-pharma-art{width:min(68vw,300px,42vh)}.dad-pharma-brand{width:min(155px,34vw)}.dad-pharma-title{font-size:clamp(24px,6vh,34px)!important}.dad-pharma-footer{font-size:9px}.dad-pharma-footer button{padding:2px 9px!important;min-height:20px}}
 @media(max-height:360px) and (orientation:landscape){.dad-pharma-content{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto;column-gap:20px;width:min(90vw,670px);padding-bottom:40px}.dad-pharma-brand,.dad-pharma-title,.dad-pharma-tag{grid-column:1;justify-self:center}.dad-pharma-art{grid-column:2;grid-row:1/5;width:min(42vw,280px,67vh);justify-self:center}.dad-pharma-progress,.dad-pharma-status,.dad-pharma-retry{grid-column:1;justify-self:center}}
 @media(prefers-reduced-motion:reduce){.dad-pharma,.dad-pharma *,.dad-pharma *::after{animation:none!important;transition:none!important;filter:none!important}.dad-pharma[data-indeterminate="true"] .dad-pharma-progress i{transform:none;opacity:.65}}
+
+.dad-pharma .dad-pharma-title span{font:inherit!important;color:#099999!important}
+.dad-pharma .dad-pharma-footer span{font:inherit!important;color:inherit!important}
+.dad-pharma[data-mode="filter"] .dad-pharma-brand,.dad-pharma[data-mode="filter"] .dad-pharma-tag{display:none}
+.dad-pharma[data-mode="filter"] .dad-pharma-art{width:min(62vw,230px,32vh)}
+.dad-pharma[data-mode="filter"] .dad-pharma-content::after{content:"";width:min(260px,75vw);height:32px;border-radius:7px;background:linear-gradient(100deg,#d9e9e9 0%,#f7fbfb 45%,#d9e9e9 100%);background-size:200% 100%;animation:dad-skeleton 1.6s linear infinite}
+@keyframes dad-skeleton{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.dad-pharma[data-mode="filter"] .dad-pharma-content::after{animation:none}}
