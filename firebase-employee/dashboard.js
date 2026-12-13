@@ -1,4 +1,6 @@
 (async()=>{
+const pharma=await import(`./pharma-loader.js?v=24`).catch(()=>null);
+pharma?.startLoader(document.getElementById(`loading`));
 const $=id=>document.getElementById(id),S=Sales,fmt=n=>new Intl.NumberFormat(`en-US`,{maximumFractionDigits:0}).format(n),dateLabel=d=>new Date(`${d}T00:00:00Z`).toLocaleDateString(`en-GB`,{timeZone:`UTC`});
 const pageRole=document.body.dataset.pageRole||`rep`;const supervisor=pageRole===`supervisor`,businessUnit=[`chronic`,`anti-infective`].includes(pageRole),countryManager=pageRole===`country-manager`,commercialManager=pageRole===`commercial-manager`,peopleManager=countryManager||commercialManager,leadership=supervisor||businessUnit||peopleManager;
 const dimensions={...(countryManager?{businessUnit:`Business unit`,supervisor:`Supervisor`,team:`Team`,rep:`Medical representative`}:{}),...(leadership&&!commercialManager?{rep:`Medical representative`}:{}),...(peopleManager?{salesman:`Salesman`}:{}),...(businessUnit?{supervisor:`Supervisor`}:{}),month:`Month`,...(commercialManager?{}:{team:`Team`}),area:`Area`,customer:`Customer`,group:`Product group`,item:`Item`};
@@ -136,7 +138,8 @@ const previous=S.sum(S.subset(rows,previousFrom,previousTo,comparisonFilters).fi
 try{
 if(typeof Chart===`undefined`)throw Error(`Unable to load page components. Check your connection and try again.`);
 const {loadEmployee,route,logout,monitorEmployee,startEmployeeAnnouncements}=await import(`./source.js?v=20261213-commercial-role`);
-const preview=await loadEmployee(pageRole,p=>{if(p.phase===`account`){$(`loaderRepName`).textContent=p.name;$(`loadText`).textContent=`Preparing your sales dashboard`;}else $(`loadText`).textContent=p.downloadedDays?`Updating sales · ${p.downloadedDays} downloaded`:`Checking saved sales · ${p.done}/${p.total} days`;});
+const preview=await loadEmployee(pageRole,p=>{if(p.phase===`account`){pharma?.setLoaderStatus(`Verifying access permissions`,`init`);if(!pharma)$(`loadText`).textContent=`Preparing your sales dashboard`;}else{const progress=Number.isFinite(p.done)&&Number.isFinite(p.total)&&p.total>0?100*p.done/p.total:null;pharma?.setLoaderStatus(`Synchronizing sales intelligence`,`sync`,progress);if(!pharma)$(`loadText`).textContent=`Synchronizing sales intelligence`;}});
+pharma?.setLoaderStatus(`Preparing your workspace`,`prepare`);
 user=preview.user;const accounts=preview.accounts,active=preview.active,latestRevision=preview.available[0]?.revision;
 const {salesUploadLabel}=await import(`../firebase-admin/sales-upload-time.mjs?v=3`);
 const uploadLabel=salesUploadLabel(active.sourceUploadedAt,active.year);
@@ -211,9 +214,11 @@ window.CustomerProfiles.init({
 }catch(error){$(`dashboard`).hidden=true;$(`error`).hidden=false;$(`errorText`).textContent=error.message||`Please try again.`}
 finally{
  await new Promise(resolve=>requestAnimationFrame(resolve));
- $(`loading`).classList.add(`out`);
- await new Promise(resolve=>setTimeout(resolve,reducedLoaderMotion?0:350));
- $(`loading`).hidden=true;
+ if(pharma){await pharma.finishLoader({ready:!$(`dashboard`).hidden});}else{
+  $(`loading`).classList.add(`out`);
+  await new Promise(resolve=>setTimeout(resolve,reducedLoaderMotion?0:350));
+  $(`loading`).hidden=true;
+ }
  if (!$(`dashboard`).hidden) afterLoad?.();
 }
 })();
