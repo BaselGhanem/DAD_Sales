@@ -1,4 +1,6 @@
 (async()=>{
+const pharma=await import(`./pharma-loader.js?v=24`).catch(()=>null);
+pharma?.startLoader(document.getElementById(`loading`));
 const $=id=>document.getElementById(id),S=Sales,fmt=n=>new Intl.NumberFormat(`en-US`,{maximumFractionDigits:0}).format(n),dateLabel=d=>new Date(`${d}T00:00:00Z`).toLocaleDateString(`en-GB`,{timeZone:`UTC`});
 const pageRole=document.body.dataset.pageRole||`rep`;const supervisor=pageRole===`supervisor`,businessUnit=[`chronic`,`anti-infective`].includes(pageRole),countryManager=pageRole===`country-manager`,commercialManager=pageRole===`commercial-manager`,peopleManager=countryManager||commercialManager,leadership=supervisor||businessUnit||peopleManager;
 const dimensions={...(countryManager?{businessUnit:`Business unit`,supervisor:`Supervisor`,team:`Team`,rep:`Medical representative`}:{}),...(leadership&&!commercialManager?{rep:`Medical representative`}:{}),...(peopleManager?{salesman:`Salesman`}:{}),...(businessUnit?{supervisor:`Supervisor`}:{}),month:`Month`,...(commercialManager?{}:{team:`Team`}),area:`Area`,customer:`Customer`,group:`Product group`,item:`Item`};
@@ -136,7 +138,8 @@ const previous=S.sum(S.subset(rows,previousFrom,previousTo,comparisonFilters).fi
 try{
 if(typeof Chart===`undefined`)throw Error(`Unable to load page components. Check your connection and try again.`);
 const {loadEmployee,route,logout,monitorEmployee,startEmployeeAnnouncements}=await import(`./source.js?v=20261213-commercial-role`);
-const preview=await loadEmployee(pageRole,p=>{if(p.phase===`account`){$(`loaderRepName`).textContent=p.name;$(`loadText`).textContent=`Preparing your sales dashboard`;}else $(`loadText`).textContent=p.downloadedDays?`Updating sales · ${p.downloadedDays} downloaded`:`Checking saved sales · ${p.done}/${p.total} days`;});
+const preview=await loadEmployee(pageRole,p=>{if(p.phase===`account`){pharma?.setLoaderStatus(`Verifying access permissions`,`init`);if(!pharma)$(`loadText`).textContent=`Preparing your sales dashboard`;}else{const progress=Number.isFinite(p.done)&&Number.isFinite(p.total)&&p.total>0?100*p.done/p.total:null;pharma?.setLoaderStatus(`Synchronizing sales intelligence`,`sync`,progress);if(!pharma)$(`loadText`).textContent=`Synchronizing sales intelligence`;}});
+pharma?.setLoaderStatus(`Preparing your workspace`,`prepare`);
 user=preview.user;const accounts=preview.accounts,active=preview.active,latestRevision=preview.available[0]?.revision;
 const {salesUploadLabel}=await import(`../firebase-admin/sales-upload-time.mjs?v=3`);
 const uploadLabel=salesUploadLabel(active.sourceUploadedAt,active.year);
@@ -148,7 +151,7 @@ if(active.rows.length===0&&active.opportunityRows.length===0){
  label.textContent=`DAD SALES`;name.textContent=user.name;const stamp=document.createElement(`small`);stamp.textContent=uploadLabel;title.append(label,name,stamp);signout.id=`logout`;signout.type=`button`;signout.textContent=`Sign out`;signout.onclick=()=>void logout();header.append(title,signout);
  const panel=document.createElement(`section`);panel.className=`panel`;panel.style.marginTop=`24px`;
  const heading=document.createElement(`h2`),note=document.createElement(`p`);heading.textContent=`Your account is ready`;note.textContent=`No sales data is assigned to your account for ${active.year} yet. Your dashboard will become available when sales are published.`;if(commercialManager&&!salesmanAvailable)note.textContent=`Salesman data is not available for ${active.year} yet. The dashboard will become available after a file with the Salesman column is published.`;panel.append(heading,note);
- if(preview.available.length>1){const select=document.createElement(`select`);select.setAttribute(`aria-label`,`Sales year`);for(const item of preview.available)select.add(new Option(item.year,item.year));select.value=active.year;select.onchange=()=>location.assign(route(user,select.value));panel.append(select);}
+ if(preview.available.length>1){const select=document.createElement(`select`);select.setAttribute(`aria-label`,`Sales year`);for(const item of preview.available)select.add(new Option(item.year,item.year));select.value=active.year;select.onchange=()=>{pharma?.markNavigation(`filter`);location.assign(route(user,select.value))};panel.append(select);}
  dashboard.append(header,panel);dashboard.hidden=false;monitorEmployee(user,active.year,active.revision,latestRevision);
  return;
 }
@@ -158,7 +161,7 @@ const labels=hierarchyLabels(active.hierarchy,user);
 const labelRow=row=>({...row,...(peopleManager&&salesmanAvailable?{salesman:typeof row.salesman===`string`?row.salesman.trim():``}:{}),businessUnit:commercialManager?``:labels.businessUnit.get(row.team)||`Team: ${row.team}`,supervisor:commercialManager?``:labels.supervisor.get(row.team)||row.team});
 rows=datasets.flatMap(dataset=>dataset.rows.map(labelRow));
 
-const yearPicker=SalesYears.picker($(`salesView`).querySelector(`.toolbar`),years,selectedYear,year=>{if(year!==selectedYear)location.assign(route(user,year))});
+const yearPicker=SalesYears.picker($(`salesView`).querySelector(`.toolbar`),years,selectedYear,year=>{if(year!==selectedYear){pharma?.markNavigation(`filter`);location.assign(route(user,year))}});
 for(const entry of preview.available)if(entry.year!==selectedYear)yearPicker.add(new Option(entry.year,entry.year));
 const availableYears=[...yearPicker.options].sort((a,b)=>b.value.localeCompare(a.value));yearPicker.replaceChildren(...availableYears);yearPicker.value=selectedYear;
 const comparisonLabel=document.createElement(`label`);
@@ -191,7 +194,7 @@ const customerViewRows=chronicComparison?rows.filter(isChronicRow):rows;
 if(leadership)bonusView=BonusView.init({includeValue:businessUnit});
 window.DadOldLayout?.mount({rows,years,year:selectedYear,showSalesman:commercialManager,
  availableYears:availableYears.map(option=>option.value),
- changeYear:year=>{const url=new URL(route(user,year),location.href);url.searchParams.set(`_dad_view`,`old-layout`);location.assign(url);}
+ changeYear:year=>{pharma?.markNavigation(`filter`);const url=new URL(route(user,year),location.href);url.searchParams.set(`_dad_view`,`old-layout`);location.assign(url);}
 });
 const opportunityProfileContext=window.SalesOpportunities.init({rows:comparisonRows,ownRows:customerViewRows,latest,years,chronicComparison,comparisonReady:!supervisor||!user.team.startsWith("__territory_")?null:new Set(datasets.filter(x=>x.opportunityComparison===1).map(x=>x.year)),showBonus:businessUnit,personKey:commercialManager?`salesman`:`rep`});
 window.CustomerProfiles.init({
@@ -211,9 +214,11 @@ window.CustomerProfiles.init({
 }catch(error){$(`dashboard`).hidden=true;$(`error`).hidden=false;$(`errorText`).textContent=error.message||`Please try again.`}
 finally{
  await new Promise(resolve=>requestAnimationFrame(resolve));
- $(`loading`).classList.add(`out`);
- await new Promise(resolve=>setTimeout(resolve,reducedLoaderMotion?0:350));
- $(`loading`).hidden=true;
+ if(pharma){await pharma.finishLoader({ready:!$(`dashboard`).hidden});}else{
+  $(`loading`).classList.add(`out`);
+  await new Promise(resolve=>setTimeout(resolve,reducedLoaderMotion?0:350));
+  $(`loading`).hidden=true;
+ }
  if (!$(`dashboard`).hidden) afterLoad?.();
 }
 })();

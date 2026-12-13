@@ -2,14 +2,14 @@
 <link rel="stylesheet" href="./mobile-install.css?v=20261206-install-recovery"><link rel="stylesheet" href="./account-picker.css?v=20261206-all-sheets">
 <script type="module">
 const root=document.documentElement;
-const openLogin=()=>import("./login.js?v=20261213-commercial-role");
+const openLogin=()=>import("./login.js?v=24");
 if(root.dataset.entryMode!=="install")openLogin();
 else document.getElementById("mobile-install-continue").addEventListener("click",()=>{
  delete root.dataset.entryMode;openLogin();
 },{once:true});
 </script>
-<meta name="dad-app-build" content="23"><link rel="stylesheet" href="./app-update.css?v=3"><script type="module" src="./app-update.js?v=3"></script><link rel="stylesheet" href="./client-layout.css?v=1"></head><body class="portal-entry">
-<div id="loader" class="loader" role="status" aria-label="Preparing your sales portal"><img class="loader-logo" src="https://www.dadgroup.com/wp-content/uploads/2023/11/uplift-dad-website-05.png" alt="Dar Al-Dawaa"><h1>DAD <span>Sales</span></h1><p>Every number holds an opportunity</p><div class="loader-track" aria-hidden="true"><span></span></div><small>Preparing your sales portal</small></div>
+<meta name="dad-app-build" content="24"><link rel="stylesheet" href="./app-update.css?v=3"><script type="module" src="./app-update.js?v=24"></script><link rel="stylesheet" href="./client-layout.css?v=1"><link rel="stylesheet" href="./pharma-loader.css?v=24"><link rel="preload" as="image" href="https://www.dadgroup.com/wp-content/uploads/2023/11/uplift-dad-website-05.png"></head><body class="portal-entry">
+<div id="loader" class="loader" role="status" aria-label="Preparing your sales portal"><img class="loader-logo" src="https://www.dadgroup.com/wp-content/uploads/2023/11/uplift-dad-website-05.png" alt="Dar Al-Dawaa"><h1>DAD <span>Sales</span></h1><p>Intelligence that drives performance</p><small>Preparing your workspace</small></div>
 <main id="mobile-install" aria-label="DAD Sales installation">
   <button id="mobile-install-button" type="button" disabled>
     <img src="../assets/dad-sales-icon-v2-192.png" width="46" height="46" alt="">
