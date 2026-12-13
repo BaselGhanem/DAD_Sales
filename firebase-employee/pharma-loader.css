@@ -1,0 +1,46 @@
+
+/* DAD Sales — Pharma Intelligence, shared employee loading presentation */
+.dad-pharma{position:fixed!important;inset:0!important;z-index:9999!important;display:grid!important;place-items:center!important;isolation:isolate;overflow:hidden!important;margin:0!important;padding:0!important;background:radial-gradient(ellipse at 50% 43%,#d9eeed 0%,#f5f9fa 47%,#fff 100%)!important;color:#173746!important;opacity:1;transition:opacity .45s ease,filter .45s ease,transform .45s ease!important;font-family:"Segoe UI",Almarai,Arial,sans-serif!important;text-align:center;contain:layout paint}
+.dad-pharma[hidden]{display:none!important}
+html[data-entry-mode="install"] #loader.dad-pharma{display:none!important}
+.dad-pharma::before{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(#0999990a 1px,transparent 1px),linear-gradient(90deg,#0999990a 1px,transparent 1px);background-size:26px 26px;mask-image:radial-gradient(ellipse,#000 10%,transparent 90%);pointer-events:none}
+.dad-pharma.out{opacity:0!important;filter:blur(12px);transform:scale(1.025);pointer-events:none}
+.dad-pharma-content{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(7px,1.6vh,15px);width:min(94vw,600px);max-height:100%;padding:max(10px,env(safe-area-inset-top)) 10px max(52px,env(safe-area-inset-bottom));box-sizing:border-box}
+.dad-pharma-brand{width:clamp(150px,28vw,230px);position:relative;overflow:hidden;animation:dad-reveal .7s both}
+.dad-pharma-brand img{display:block;width:100%;height:auto;object-fit:contain}
+.dad-pharma-brand:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 35%,#fff9 49%,transparent 63%);transform:translateX(-115%);animation:dad-sweep 4.6s ease-in-out infinite}
+.dad-pharma-title{font-size:clamp(29px,5vw,48px)!important;line-height:1.1!important;letter-spacing:-.045em!important;color:#173746!important;font-weight:800!important;margin:0!important;animation:dad-reveal .7s .12s both!important}
+.dad-pharma-title span{color:#099999}
+.dad-pharma-tag{font-size:clamp(11px,2.2vw,14px)!important;color:#597681!important;line-height:1.35!important;margin:0!important;animation:dad-reveal .7s .2s both!important}
+.dad-pharma-art{width:min(86vw,430px,48vh);max-width:100%;overflow:visible;display:block;animation:dad-reveal .9s .1s both}
+.dad-pharma-float{animation:dad-float 4.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.dad-pharma-orbit-a{animation:dad-orbit 4s linear infinite}.dad-pharma-orbit-b{animation:dad-orbit 6s linear infinite reverse}
+.dad-pharma-molecule{animation:dad-float 5s ease-in-out infinite;transform-box:fill-box;transform-origin:center;opacity:.6}
+.dad-pharma-molecule:last-child{animation-delay:-2s}
+.dad-pharma-bar{transform-box:fill-box;transform-origin:center bottom;transform:scaleY(var(--bar-level,.12));transition:transform .7s cubic-bezier(.22,.8,.28,1)}
+.dad-pharma[data-phase="sync"] .dad-pharma-bar,.dad-pharma[data-phase="prepare"] .dad-pharma-bar{transform:scaleY(var(--bar-level,.65))}
+.dad-pharma[data-phase="ready"] .dad-pharma-bar{transform:scaleY(1)}
+.dad-pharma[data-phase="ready"] .dad-pharma-wave{animation:dad-wave .8s ease-out both}
+.dad-pharma-wave{opacity:0;transform-origin:210px 125px}
+.dad-pharma-progress{width:min(235px,70vw);height:4px;border-radius:99px;background:#d9e9e9;overflow:hidden}
+.dad-pharma-progress i{display:block;height:100%;width:var(--progress,0%);background:linear-gradient(90deg,#076c76,#099999,#81d8ce);border-radius:99px;transition:width .4s ease}
+.dad-pharma[data-indeterminate="true"] .dad-pharma-progress i{width:36%;animation:dad-flow 1.5s ease-in-out infinite}
+.dad-pharma-status{color:#456d79!important;font-size:clamp(12px,2.5vw,14px)!important;line-height:1.35!important;margin:0!important;min-height:1.35em;font-weight:500!important}
+.dad-pharma-footer{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));left:10px;right:10px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#597681;font-size:10px;line-height:1.35}
+.dad-pharma-footer strong{font-size:inherit!important;color:#173746!important}
+.dad-pharma-footer button,.dad-pharma-retry{font:inherit!important;color:#076c76!important;background:transparent!important;border:1px solid #b8d6d7!important;border-radius:20px!important;padding:4px 12px!important;box-shadow:none!important;min-height:28px}
+.dad-pharma-retry{font-size:12px!important}
+.dad-pharma[data-mode="login"] .dad-pharma-brand,.dad-pharma[data-mode="login"] .dad-pharma-tag{display:none}
+.dad-pharma[data-mode="update"] .dad-pharma-orbit-a{animation-duration:2s}
+.dad-pharma[data-slow="true"] .dad-pharma-float,.dad-pharma[data-slow="true"] .dad-pharma-molecule{animation:none}
+.dad-pharma[data-slow="true"] .dad-pharma-orbit-a,.dad-pharma[data-slow="true"] .dad-pharma-orbit-b{animation-duration:9s}
+.dad-pharma[data-paused="true"] *,.dad-pharma[data-paused="true"]::before{animation-play-state:paused!important}
+@keyframes dad-reveal{from{opacity:0;transform:translateY(7px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+@keyframes dad-sweep{0%,20%{transform:translateX(-115%)}65%,100%{transform:translateX(115%)}}
+@keyframes dad-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes dad-orbit{to{stroke-dashoffset:-560}}
+@keyframes dad-flow{0%{transform:translateX(-105%)}100%{transform:translateX(300%)}}
+@keyframes dad-wave{0%{opacity:.55;transform:scale(.85)}100%{opacity:0;transform:scale(1.35)}}
+@media(max-height:580px){.dad-pharma-content{gap:6px;padding-bottom:46px}.dad-pharma-art{width:min(68vw,300px,42vh)}.dad-pharma-brand{width:min(155px,34vw)}.dad-pharma-title{font-size:clamp(24px,6vh,34px)!important}.dad-pharma-footer{font-size:9px}.dad-pharma-footer button{padding:2px 9px!important;min-height:20px}}
+@media(max-height:360px) and (orientation:landscape){.dad-pharma-content{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto;column-gap:20px;width:min(90vw,670px);padding-bottom:40px}.dad-pharma-brand,.dad-pharma-title,.dad-pharma-tag{grid-column:1;justify-self:center}.dad-pharma-art{grid-column:2;grid-row:1/5;width:min(42vw,280px,67vh);justify-self:center}.dad-pharma-progress,.dad-pharma-status,.dad-pharma-retry{grid-column:1;justify-self:center}}
+@media(prefers-reduced-motion:reduce){.dad-pharma,.dad-pharma *,.dad-pharma *::after{animation:none!important;transition:none!important;filter:none!important}.dad-pharma[data-indeterminate="true"] .dad-pharma-progress i{transform:none;opacity:.65}}
