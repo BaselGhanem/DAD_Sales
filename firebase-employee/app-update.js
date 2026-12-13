@@ -73,6 +73,7 @@ async function check(){
    control.focus();
   }
   available=info.build;
+  gate.querySelector("#dad-required-description").textContent=`A new version is ready. Build ${localBuild} → ${available}. Tap Update to continue.`;
  }catch{/* Do not block when the new version could not be verified. */}
  finally{checking=false;}
 }
@@ -81,7 +82,7 @@ async function update(){
  control.disabled=true;note.hidden=false;note.textContent="Loading the update…";
  try{
   const next=await readyPage(available);
-  if(next){location.replace(next.href);return;}
+  if(next){try{sessionStorage.setItem("dad-pharma-navigation",JSON.stringify({mode:"update",at:Date.now()}));}catch{}location.replace(next.href);return;}
  }catch{/* Keep the confirmed update visible so the user can retry. */}
  control.disabled=false;note.textContent="Could not load the update. Check your connection and tap Update again.";
  control.focus();
