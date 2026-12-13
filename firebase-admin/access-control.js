@@ -2,7 +2,7 @@ import {collection,doc,runTransaction,serverTimestamp,getDocsFromServer,query,wh
 import {ADMIN_UID} from "./admin-session.js?v=3";
 import {scopeKey,matchesAccessScope,allowedYears} from "./scope.js?v=1";
 
-const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
+const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager","commercial-manager"]);
 export function suspensionPlan(p,expected,entries){
  if(!p||p.uid!==expected.uid||p.id!==expected.id||p.uid!=="dad-"+p.id||p.uid===ADMIN_UID||!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(p.id)||!roles.has(p.role)||typeof p.name!=="string"||!p.name.trim()||typeof p.team!=="string"||!Array.isArray(p.teams)||p.teams.some(t=>typeof t!=="string"))throw Error("Invalid employee identity or scope.");
  if(p.name!==expected.name||p.role!==expected.role||p.team!==expected.team||JSON.stringify(p.teams)!==JSON.stringify(expected.teams)||p.scopeVersion!==expected.scopeVersion||p.active!==true||expected.active!==true)throw Error("Employee status or scope changed. Refresh before proceeding.");
@@ -67,6 +67,7 @@ export async function restoreSalesAccess({db,auth,expected,reason}){
   const plan=restorationPlan(p,expected,ds.data().accounts);
   const checks=await Promise.all(plan.years.map(async y=>{const [m,s,d]=await Promise.all([tx.get(doc(db,`userData`,p.uid,`years`,y)),tx.get(doc(db,`masterData`,`staging-${y}`)),tx.get(doc(db,`system`,`distribution-${y}`))]);return {y,m:m.data(),s:s.data(),d:d.data()};}));
   for(const {y,m,s,d} of checks)if(!m||!s||!d||m.schema!==1||m.year!==y||!matchesAccessScope(m,p)||!m.revision||!s.revision||m.sourceRevision!==s.revision||d.sourceRevision!==s.revision||!m.days||!Object.keys(m.days).length)throw Error(`Sales release or permissions are not current for ${y}. Republish distribution first.`);
+  if(p.role==="commercial-manager"&&checks.some(({m})=>m.salesmanAvailable!==true||!Array.isArray(m.columns)||m.columns.at(-1)!=="salesman"||!Number.isSafeInteger(m.ownRows)||m.ownRows<1))throw Error("Publish Commercial Manager sales with the Salesman workbook column for every approved year before restoring access.");
   if(p.role==="rep"&&p.profileEditedAt&&checks.some(({m})=>!Number.isSafeInteger(m.ownRows)||m.ownRows<1))throw Error("Corrected representative name has no matching sales in an approved year. Upload the corrected workbook and republish distribution first.");
   const cutoff=Math.max(Math.floor(Date.now()/1000)+2,p.credentialsValidAfter,p.accessSuspendedAt.seconds+1);
   if(!Number.isSafeInteger(cutoff))throw Error(`Invalid session cutoff.`);

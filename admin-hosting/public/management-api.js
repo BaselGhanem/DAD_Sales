@@ -5,7 +5,7 @@ const firestore="https://firestore.googleapis.com/v1/"+root;
 const identity="https://identitytoolkit.googleapis.com/v1/projects/"+project;
 export const scopes=["https://www.googleapis.com/auth/identitytoolkit","https://www.googleapis.com/auth/datastore"];
 const invariant=(condition,message)=>{if(!condition)throw Error(message);};
-export const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
+export const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager","commercial-manager"]);
 export function identityOf(id){invariant(/^[a-z0-9][a-z0-9_-]{1,63}$/.test(id),"Invalid employee ID.");return {id,uid:"dad-"+id,email:id+"@dad-sales.invalid"};}
 const ordered=v=>Array.isArray(v)?v.map(ordered):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])])):v;
 export const equal=(a,b)=>JSON.stringify(ordered(a))===JSON.stringify(ordered(b));

@@ -3,13 +3,13 @@ import {getAuth,setPersistence,browserSessionPersistence,onAuthStateChanged,sign
 import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,query,orderBy,limit,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {ADMIN_APP_NAME,ADMIN_UID,toCenter,protectBackNavigation,adminLogout,showStartupError} from "./admin-session.js?v=6";
 import {premiumConfirm} from "../premium-dialog.js?v=1";
-import {saveProfileEdit} from "./profile-edit.js?v=3";
-import {suspendSalesAccess,restoreSalesAccess} from "./access-control.js?v=4";
+import {saveProfileEdit} from "./profile-edit.js?v=20261213-commercial-role";
+import {suspendSalesAccess,restoreSalesAccess} from "./access-control.js?v=20261213-commercial-role";
 import {bridgeStatus,queuePasswordReset,waitPasswordReset} from "./password-reset.js?v=2";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const app=initializeApp(config,ADMIN_APP_NAME),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id);
-const roles=new Map([["rep","Medical Representative"],["supervisor","Supervisor"],["chronic","Business Unit Chronic"],["anti-infective","Business Unit Anti Infective"],["country-manager","Country Manager"]]);
+const roles=new Map([["rep","Medical Representative"],["supervisor","Supervisor"],["chronic","Business Unit Chronic"],["anti-infective","Business Unit Anti Infective"],["country-manager","Country Manager"],["commercial-manager","Commercial Manager"]]);
 const operations=new Map([["create","Create account"],["profile","Correct name / change role or team (request)"],["profile-edit-direct","Edit inactive employee profile now"],["replace","Replace employee"],["password","Reset password (legacy request)"],["password-direct","Set new password"],["suspend-access","Suspend sales access now"],["deactivate","Disable Authentication (request)"],["restore-access","Restore suspended sales access now"],["reactivate","Enable Authentication (request)"],["delete","Delete account"]]);
 const requestCollection=collection(db,"system","user-management","requests");
 let directory=[],profiles=[],requests=[],selected=null,busy=false,writing=false,leaving=false,loadToken=0;

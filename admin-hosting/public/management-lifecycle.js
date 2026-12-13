@@ -1,4 +1,4 @@
-import {data,write,verify,erase,identityOf,roles,equal} from "./management-api.js?v=reset-recovery-1";
+import {data,write,verify,erase,identityOf,roles,equal} from "./management-api.js?v=20261213-commercial-role";
 const lockPath="system/account-operations-lock",dirPath="loginDirectory/accounts",queue="system/user-management/requests";
 const need=(condition,message)=>{if(!condition)throw Error(message);};
 const profilePath=id=>"users/"+identityOf(id).uid;
@@ -16,13 +16,13 @@ function validProfile(p){
 export function profileProposal(input,all,id,existing=null){
  const name=String(input.name||"").trim(),role=input.role,team=String(input.team||"").trim(),teams=[...new Set((input.teams||[]).map(t=>String(t).trim()).filter(Boolean))];
  need(name&&name.length<=160&&roles.has(role)&&team.length<=160&&teams.length<=40&&teams.every(t=>t.length<=160),"Enter a valid name, role and team assignment.");
- need(role==="rep"||role==="supervisor"&&team&&!teams.length||["chronic","anti-infective"].includes(role)&&!team&&teams.length||role==="country-manager"&&!team&&!teams.length,"Invalid role/team assignment.");
+ need(role==="rep"||role==="supervisor"&&team&&!teams.length||["chronic","anti-infective"].includes(role)&&!team&&teams.length||["country-manager","commercial-manager"].includes(role)&&!team&&!teams.length,"Invalid role/team assignment.");
  if(existing&&existing.role==="rep")need(role==="rep","Representative role changes require a separately scoped new account.");
  if(existing&&role==="rep")need(existing.role==="rep"&&team===existing.team&&equal(teams,existing.teams),"Representative edits preserve their assigned scope; update the workbook for name changes.");
  for(const p of all.filter(p=>p.id!==id)){
   need(!(role==="rep"&&p.role==="rep"&&normalize(p.name)===normalize(name)),"A representative already uses that name.");
   need(!(role==="supervisor"&&p.role==="supervisor"&&p.team===team),"This team already has a supervisor.");
-  need(!(["chronic","anti-infective","country-manager"].includes(role)&&p.role===role),"Only one account is allowed for this leadership role.");
+  need(!(["chronic","anti-infective","country-manager","commercial-manager"].includes(role)&&p.role===role),"Only one account is allowed for this leadership role.");
   if(["chronic","anti-infective"].includes(role)&&["chronic","anti-infective"].includes(p.role))need(!teams.some(t=>p.teams.includes(t)),"Team already belongs to another business unit.");
  }
  return {name,role,team,teams};
@@ -87,6 +87,7 @@ async function checkDatasets(api,p,years,profileCount,allowSupervisorReuse=false
   const manifest=data(m),master=data(s),release=data(d);
   const message="Publish a matching sales distribution for "+p.name+" in "+y+" before activating.";
   need(manifest&&master&&release&&manifest.schema===1&&manifest.year===y&&manifest.revision&&master.schema===1&&master.year===y&&master.revision&&release.schema===1&&release.year===y&&release.accounts===profileCount&&manifest.sourceRevision===master.revision&&release.sourceRevision===master.revision&&Object.keys(manifest.days||{}).length&&Number.isSafeInteger(manifest.ownRows)&&manifest.ownRows>0,message);
+  if(p.role==="commercial-manager")need(manifest.salesmanAvailable===true&&Array.isArray(manifest.columns)&&manifest.columns.at(-1)==="salesman","Publish Commercial Manager sales with the Salesman workbook column for "+y+" before activating.");
   if(sameManifestScope(manifest,p))writes.push(verify(m));
   else{
    const metadata=allowSupervisorReuse?rebindSupervisor(manifest,p):null;

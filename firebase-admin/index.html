@@ -77,7 +77,7 @@
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,setPersistence,browserSessionPersistence,signInWithEmailAndPassword,signOut,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,linkWithPopup} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {analyzeWorkbookRelease,analyzeLatestTerritories,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261210-upload-time";
+import {analyzeWorkbookRelease,analyzeLatestTerritories,analyzePublishedSupervisor,publishDaily} from "./daily-update.js?v=20261213-salesman";
 import {adminGoogle,googleAdminError} from "./admin-google.js?v=20261206";
 import {safeReturn, adminLogout, protectBackNavigation} from "./admin-session.js?v=7";
 import {premiumConfirm} from "../premium-dialog.js?v=1";
@@ -90,8 +90,9 @@ const $=id=>document.getElementById(id);
 const text=(id,value)=>{$(id).textContent=value};
 const status=(value,error=false)=>{text("status",value);$("status").classList.toggle("error",error)};
 const enc=new TextEncoder();
-const columns=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"];
-const required=["MR","Cust No","Cust Name","Area Name","Transaction Date","Team","Item Name","Product Group","Value","Units"];
+
+import {assertWorkbookColumns} from "./sales-attribution.mjs?v=1";
+import {parseSalesWorkbook} from "./sales-workbook.mjs?v=1";
 const CHUNK=300000;
 let plan=null,busy=false,publishing=false,uploadMode="master",preparedWorkbook=null;
 window.addEventListener("beforeunload",e=>{if(publishing){e.preventDefault();e.returnValue=""}});
@@ -103,29 +104,6 @@ const assertAdmin=()=>{if(!authorized())throw Error(`Administrator authenticatio
 const fmt=n=>new Intl.NumberFormat("en-US").format(n);
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
 const gzip=async bytes=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
-function dateOf(v){
- let date="";
- if(typeof v==="number"){const d=XLSX.SSF.parse_date_code(v);if(d)date=`${d.y}-${String(d.m).padStart(2,"0")}-${String(d.d).padStart(2,"0")}`}
- else{const t=String(v??"").trim();if(/^\d{4}-\d{2}-\d{2}/.test(t))date=t.slice(0,10);else{const m=t.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);if(m)date=`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`}}
- const ms=Date.parse(date);if(!date||!Number.isFinite(ms)||new Date(ms).toISOString().slice(0,10)!==date)throw Error(`Invalid transaction date.`);return date;
-}
-function parse(buffer){
- const wb=XLSX.read(buffer,{type:"array",dense:true});if(!wb.Sheets.Data)throw Error(`Missing Data sheet.`);
- const source=XLSX.utils.sheet_to_json(wb.Sheets.Data,{defval:""});if(!source.length)throw Error(`Data sheet is empty.`);
- for(const col of required)if(!(col in source[0]))throw Error(`Missing column: ${col}`);
- const map=new Map(),years=new Set(),teams=new Set();let totalValue=0,totalUnits=0;
- for(const [index,r] of source.entries()){
-  try{
-   const d=dateOf(r["Transaction Date"]),value=Number(r.Value),units=Number(r.Units),bonus=Number(r.Bonus);
-   if(String(r.Value).trim()===""||String(r.Units).trim()===""||!Number.isFinite(value)||!Number.isFinite(units))throw Error(`Invalid Value or Units.`);
-   const customer=String(r["Cust No"]).trim();if(!customer)throw Error(`Missing customer code.`);
-   const row=[String(r.MR).trim(),customer,String(r["Cust Name"]).trim(),String(r["Area Name"]).trim().replace(/^(?:الأردن|الاردن)\s*[-–—]\s*/,""),String(r.Team).trim(),String(r["Product Group"]).trim(),String(r["Item Name"]).trim(),d,d.slice(0,7),value,units,Number.isFinite(bonus)?bonus:null];
-   years.add(d.slice(0,4));if(row[4])teams.add(row[4]);if(!map.has(d))map.set(d,[]);map.get(d).push(JSON.stringify(row));totalValue+=value;totalUnits+=units;
-  }catch(e){throw Error(`Data record ${index+1}: ${e.message}`)}
- }
- if(years.size!==1)throw Error(`The workbook must contain exactly one sales year.`);
- return {map,year:[...years][0],rows:source.length,totalValue,totalUnits,teams:[...teams]};
-}
 function manifestRef(year){return doc(db,"masterData",`staging-${year}`)}
 function chunkRef(year,date,hash,i){return doc(db,"masterData",`staging-${year}`,"chunks",`${date}_${hash}_${i}`)}
 function prepareWorkbook(file){
@@ -133,7 +111,7 @@ function prepareWorkbook(file){
  if(!file)throw Error("Select a workbook.");
  if(!window.XLSX)throw Error("Workbook reader unavailable. Reload in current Edge or Chrome.");
  if(file.size>25*1024*1024)throw Error("Workbook exceeds the staging tool’s 25 MiB limit.");
- const promise=file.arrayBuffer().then(parse);
+ const promise=file.arrayBuffer().then(buffer=>parseSalesWorkbook(buffer,window.XLSX));
  preparedWorkbook={file,promise};
  promise.catch(()=>{if(preparedWorkbook?.promise===promise)preparedWorkbook=null;});
  return promise;
@@ -282,6 +260,7 @@ function showDaily(d){
   const item=document.createElement("div");item.className="metric";const l=document.createElement("small");l.textContent=label;const v=document.createElement("strong");v.textContent=fmt(val);item.append(l,v);$("daily-metrics").append(item);
  }
  text("daily-note",`Removed master dates: ${d.masterPlan.changes.filter(c=>c.kind==="Removed").length} · Removed employee-day memberships: ${fmt(d.removedDays)} · Active accounts without approval for this year: ${d.activeUnapproved}. Existing access approvals remain unchanged. Estimates exclude other traffic and retries. Check Firebase quota before publishing.`);
+ if(Number.isSafeInteger(d.masterPlan.salesmanRows)) $("daily-note").textContent+=d.masterPlan.columns.includes("salesman")? ` Salesman: ${fmt(d.masterPlan.salesmanRows)} assigned transactions; ${fmt(d.masterPlan.rows-d.masterPlan.salesmanRows)} unassigned.`:" This workbook has no Salesman column; commercial reporting is not available for its year.";
 }
 $("back-home").addEventListener("click",()=>{if(busy)return;clearPlan();$("admin").hidden=true;$("admin-home").hidden=false;document.body.dataset.adminView="home";status(`Select a module.`)});
 $("logout").addEventListener("click",async()=>{if(busy)return;clearPlan();try{await adminLogout(auth)}catch(e){status(e.message,true)}});
@@ -329,6 +308,7 @@ $("preview").addEventListener("click",async()=>{
   status(`Reading and validating workbook…`);await new Promise(r=>setTimeout(r,20));
   const parsed=await prepareWorkbook(file),oldSnap=await getDocFromServer(manifestRef(parsed.year)),old=oldSnap.exists()?oldSnap.data():null;
   if(old&&old.schema!==1)throw Error(`Unsupported existing manifest schema.`);
+  assertWorkbookColumns(parsed.columns,old?.columns);
   const previous=old?.days||{},days={},changes=[];let unchanged=0,bytes=0,writes=0,done=0;
   for(const [date,rows] of [...parsed.map.entries()].sort(([a],[b])=>a.localeCompare(b))){
    const raw=enc.encode(`[${rows.sort().join(",")}]`),digest=await hash(raw);done++;
@@ -339,7 +319,7 @@ $("preview").addEventListener("click",async()=>{
   }
   for(const date of Object.keys(previous))if(!(date in days))changes.push({date,kind:"Removed",entry:null,chunks:[]});
   changes.sort((a,b)=>a.date.localeCompare(b.date));if(changes.length)writes++;
-  const masterPlan={year:parsed.year,rows:parsed.rows,totalValue:parsed.totalValue,totalUnits:parsed.totalUnits,base:old?.revision??null,days,changes,unchanged,bytes,writes,sourceBytes:file.size};
+  const masterPlan={year:parsed.year,columns:parsed.columns,salesmanRows:parsed.salesmanRows,rows:parsed.rows,totalValue:parsed.totalValue,totalUnits:parsed.totalUnits,base:old?.revision??null,days,changes,unchanged,bytes,writes,sourceBytes:file.size};
   if(uploadMode==="daily"){
    const territoryChange=territoryInput();
    const daily=await analyzeWorkbookRelease({db,parsed,masterPlan,assertAdmin,status,territoryChange});
@@ -404,7 +384,7 @@ $("publish").addEventListener("click",async()=>{
   const revision=crypto.randomUUID();
   await runTransaction(db,async tx=>{
    const ref=manifestRef(p.year),snap=await tx.get(ref);if((snap.exists()?snap.data().revision:null)!==p.base)throw Error(`Another publication changed this year. Re-analyze before publishing.`);
-   tx.set(ref,{schema:1,columns,revision,year:p.year,days:p.days,rows:p.rows,totalValue:p.totalValue,totalUnits:p.totalUnits,sourceBytes:p.sourceBytes,publishedAt:serverTimestamp()})
+   tx.set(ref,{schema:1,columns:p.columns,revision,year:p.year,days:p.days,rows:p.rows,totalValue:p.totalValue,totalUnits:p.totalUnits,sourceBytes:p.sourceBytes,publishedAt:serverTimestamp()})
   });
   clearPlan();status(`STAGING PUBLISHED\nYear: ${p.year}\nRows: ${fmt(p.rows)}\nChanged days: ${p.changes.length}\nVerified chunks: ${verified}\nEmployee access remains unchanged. Old, unreferenced chunks are retained pending cleanup.`)
  }catch(e){status(`Publication did not complete: ${e.message}\nPreviously published manifest remains unchanged unless the final commit already succeeded. Re-analyze before retrying.`,true);plan=null}finally{publishing=false;busy=false;controls()}

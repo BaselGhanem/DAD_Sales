@@ -2,7 +2,7 @@ import {collection,doc,getDocsFromServer,query,where,runTransaction,serverTimest
 import {ADMIN_UID} from "./admin-session.js?v=6";
 import {scopeKey,allowedYears} from "./scope.js?v=1";
 import {buildHierarchyIndex} from "./hierarchy.js?v=1";
-const editableRoles=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
+const editableRoles=new Set(["rep","supervisor","chronic","anti-infective","country-manager","commercial-manager"]);
 export function planProfileEdit(p,expected,proposal,profiles,entries){
  if(!p||p.uid!==expected.uid||p.uid!=="dad-"+p.id||p.uid===ADMIN_UID||scopeKey(p)!==scopeKey(expected)||p.active!==false||expected.active!==false||p.credentialsValidAfter!==expected.credentialsValidAfter)throw Error("Select an unchanged inactive employee profile. Suspend access first.");
  if(!editableRoles.has(p.role)||!editableRoles.has(proposal.role))throw Error("Unsupported employee role.");
@@ -10,7 +10,7 @@ export function planProfileEdit(p,expected,proposal,profiles,entries){
  if(typeof proposal.name!=="string"||!proposal.name.trim()||proposal.name.length>160||typeof proposal.team!=="string"||!Array.isArray(proposal.teams)||proposal.teams.some(t=>typeof t!=="string"||!t.trim())||new Set(proposal.teams).size!==proposal.teams.length)throw Error("Invalid profile fields.");
  if(proposal.role==="supervisor"&&(!proposal.team||proposal.teams.length))throw Error("A supervisor requires one primary team and no assigned teams.");
  if(["chronic","anti-infective"].includes(proposal.role)&&(!proposal.teams.length||proposal.team))throw Error("A business unit requires assigned teams and no primary team.");
- if(proposal.role==="country-manager"&&(proposal.team||proposal.teams.length))throw Error("Country Manager must not have explicit team assignments.");
+ if(["country-manager","commercial-manager"].includes(proposal.role)&&(proposal.team||proposal.teams.length))throw Error("Country and Commercial Managers must not have explicit team assignments.");
  const known=new Set(profiles.flatMap(x=>[x.team,...(x.teams||[])]).filter(Boolean));
  if([proposal.team,...proposal.teams].filter(Boolean).some(t=>!known.has(t)))throw Error("Select existing sales teams only.");
  if(!Array.isArray(entries)||entries.some(x=>x.id===p.id))throw Error("Employee must be hidden from the login directory.");
@@ -20,7 +20,7 @@ export function planProfileEdit(p,expected,proposal,profiles,entries){
  if(!Number.isSafeInteger(next.scopeVersion))throw Error("Invalid scope version.");
  if(JSON.stringify([p.name,p.role,p.team,p.teams])===JSON.stringify([next.name,next.role,next.team,next.teams]))throw Error("No changes to save.");
  const all=profiles.map(x=>x.uid===p.uid?next:x);
- for(const role of ["chronic","anti-infective","country-manager"])if(all.filter(x=>x.role===role).length>1)throw Error("Only one account is allowed for role: "+role);
+ for(const role of ["chronic","anti-infective","country-manager","commercial-manager"])if(all.filter(x=>x.role===role).length>1)throw Error("Only one account is allowed for role: "+role);
  const supervisors=all.filter(x=>x.role==="supervisor").map(x=>x.team);
  if(new Set(supervisors).size!==supervisors.length)throw Error("A team already has a supervisor account.");
  buildHierarchyIndex(all);

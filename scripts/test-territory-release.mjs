@@ -35,7 +35,8 @@ for(const u of [user('omar','Omar',''),user('dana','Dana','Mixif'),user('layla',
 const row=(rep,team,date,net,units=1)=>[rep,'A1','Pharmacy','Gardens',team,'Group','SKU',date,date.slice(0,7),net,units,2];
 const input=(year,rows,changed=true)=>{
  const date=rows[0][7],serialized=rows.map(x=>JSON.stringify(x)).sort(),raw=Buffer.from('['+serialized.join(',')+']'),part=gzipSync(raw),digest=h(raw),entry={hash:digest,rows:rows.length,bytes:part.length,chunks:1};
- return {parsed:{year,map:new Map([[date,serialized]])},masterPlan:{year,rows:rows.length,totalValue:rows.reduce((n,r)=>n+r[9],0),totalUnits:rows.reduce((n,r)=>n+r[10],0),base:store.get('masterData/staging-'+year)?.revision??null,days:{[date]:entry},changes:changed?[{date,kind:'New',entry,chunks:[part]}]:[],sourceBytes:100}};
+ const columns=rows[0].length===13?[...cols,"salesman"]:cols;
+ return {parsed:{year,columns,map:new Map([[date,serialized]])},masterPlan:{year,columns,rows:rows.length,totalValue:rows.reduce((n,r)=>n+r[9],0),totalUnits:rows.reduce((n,r)=>n+r[10],0),base:store.get('masterData/staging-'+year)?.revision??null,days:{[date]:entry},changes:changed?[{date,kind:'New',entry,chunks:[part]}]:[],sourceBytes:100}};
 };
 const registerArchive=(year,rows)=>{
  const {masterPlan:m}=input(year,rows),id='masterData/staging-'+year,change=m.changes[0];
@@ -158,3 +159,35 @@ await publish(await analyze('2025',history,false));
 assert.equal(owned('omar','2025').reduce((n,r)=>n+r[10],0),100);
 assert.equal((await analyzeLatestTerritories(args)).daily.writes,0);
 console.log('PASS: workbook preview read-only, retired MR archive to current employee, independent teams, integrity, staged archive exclusion, explicit first archive publication, atomic 2027 rollover, stale override guard, no repeat archive reads or writes, no approval changes');
+// A full upload can enrich the manager views without changing medical sales
+// chunks or touching published 2025 when it has not received a Salesman column.
+const commercial=user('commercial','Commercial','','commercial-manager');
+store.set('users/'+commercial.uid,commercial);
+const existingMedicalBefore=store.get('userData/dad-omar/years/2026');
+const oldCountry=store.get('userData/dad-national/years/2026');
+const seller2026=current.map((r,i)=>[...r,i===0?'ฝ่ายขาย 1':'']);
+const commercialDay=input('2026',seller2026);
+const sellerSecondDay=input('2026',[[...row('Omar','Mixif','2026-12-07',18),'مندوب مبيعات']]);
+for(const [date,lines] of sellerSecondDay.parsed.map)commercialDay.parsed.map.set(date,lines);
+Object.assign(commercialDay.masterPlan.days,sellerSecondDay.masterPlan.days);
+commercialDay.masterPlan.changes.push(...sellerSecondDay.masterPlan.changes);
+for(const k of ['rows','totalValue','totalUnits'])commercialDay.masterPlan[k]+=sellerSecondDay.masterPlan[k];
+const sellerRelease=await analyzeWorkbookRelease({...args,...commercialDay});
+assert.equal(sellerRelease.users.find(x=>x.u.uid==='dad-omar').changedChunks,0);
+assert.equal(sellerRelease.archives.length,0);
+assert.equal(store.get('userData/dad-commercial/years/2026'),undefined);
+await publish(sellerRelease);
+const national=store.get('userData/dad-national/years/2026'), manager=store.get('userData/dad-commercial/years/2026');
+assert.equal(national.ownRows,oldCountry.ownRows);
+assert.equal(national.salesmanAvailable,true);
+assert.equal(manager.salesmanAvailable,true);
+assert.equal(manager.accessScope.role,'commercial-manager');
+assert.equal(manager.ownRows,2);
+assert.equal(manager.comparisonRows,2);
+assert.equal(owned('commercial','2026').reduce((n,r)=>n+r[10],0),108);
+assert.ok(owned('commercial','2026').every(r=>!r[1]&&!r[5]&&r[13]));
+assert.deepEqual(store.get('userData/dad-omar/years/2026').days,existingMedicalBefore.days);
+assert.equal(store.get('userData/dad-omar/years/2026').salesmanAvailable,undefined);
+assert.equal(store.get('userData/dad-commercial/years/2025'),undefined);
+assert.equal((await analyzeLatestTerritories(args)).daily.writes,0);
+console.log('PASS: Salesman rollout kept country totals, left medical chunks intact, restricted Commercial ownership and preserved untouched archived year');

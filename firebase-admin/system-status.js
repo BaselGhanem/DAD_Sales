@@ -52,7 +52,7 @@ async function load(){
 }
 
 const isVacant=p=>/^vacant\b/i.test(String(p.name||"").trim());
-const roleLabels={rep:"Medical Representative",supervisor:"Supervisor",chronic:"Business Unit Chronic","anti-infective":"Business Unit Anti Infective","country-manager":"Country Manager"};
+const roleLabels={rep:"Medical Representative",supervisor:"Supervisor",chronic:"Business Unit Chronic","anti-infective":"Business Unit Anti Infective","country-manager":"Country Manager","commercial-manager":"Commercial Manager"};
 function capacityInput(id,min,max){const e=$(id),n=Number(e.value);if(!e.value.trim()||!Number.isInteger(n)||n<min||n>max)throw Error("Enter an integer between "+min+" and "+max+" for "+id.replace("capacity-","")+".");return n;}
 function estimateCapacity(records,loads,hours,other){
  const total=records.reduce((s,x)=>({reads:s.reads+x.reads,checks:s.checks+x.checks,bytes:s.bytes+x.bytes,ready:s.ready+Number(x.ready)}),{reads:0,checks:0,bytes:0,ready:0});

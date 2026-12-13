@@ -1,12 +1,12 @@
 import {OAUTH_CLIENT_ID} from "./oauth-config.js";
 import {passwordChangeTimes,passwordChangeDate,adminPasswordChangeList} from "./password-tracking.js?v=admin-password-list-1";
 import {mountPasswordShare} from "./password-share.js?v=3-copy-close";
-import {createApi,scopes,identityOf} from "./management-api.js?v=reset-recovery-1";
-import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames,accountOperationGate} from "./management-lifecycle.js?v=isolated-review-2";
+import {createApi,scopes,identityOf} from "./management-api.js?v=20261213-commercial-role";
+import {loadRegistry,perform,cancelPendingRequest,hideInactiveNames,accountOperationGate} from "./management-lifecycle.js?v=20261213-commercial-role";
 const $=id=>document.getElementById(id),origin="https://dad-sales-50d3a.web.app";
 const passwordShare=mountPasswordShare($,{onCopied:()=>status("تم نسخ رسالة الموظف.","pass")});
 let editorFinished=false;
-const labels={rep:"Medical Representative",supervisor:"Supervisor",chronic:"Business Unit Chronic","anti-infective":"Business Unit Anti Infective","country-manager":"Country Manager"};
+const labels={rep:"Medical Representative",supervisor:"Supervisor",chronic:"Business Unit Chronic","anti-infective":"Business Unit Anti Infective","country-manager":"Country Manager","commercial-manager":"Commercial Manager"};
 const operations={
  create:["Create employee","Creates an inactive profile and a disabled Authentication account. Publish matching sales before activating."],
  edit:["Edit employee","Updates an inactive profile. Representative name changes require a corrected sales workbook and a new password before activation."],

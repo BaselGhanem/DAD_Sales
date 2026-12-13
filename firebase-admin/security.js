@@ -6,7 +6,7 @@ import {ADMIN_APP_NAME,ADMIN_UID,toCenter,protectBackNavigation,adminLogout,show
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const app=initializeApp(config,ADMIN_APP_NAME),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
 let profiles=[],busy=false,leaving=false,overviewReady=false,generation=0;
-const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]);
+const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager","commercial-manager"]);
 
 function assertAdmin(){if(auth.currentUser?.uid!==ADMIN_UID)throw Error("Administrator session required.")}
 function status(s,error=false){$("status").textContent=s;$("status").classList.toggle("error",error)}

@@ -1,6 +1,6 @@
 import {premiumAlert} from "../premium-dialog.js?v=1";
 import {signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {clearLocalSales} from "./sales-sync.js?v=1";
+import {clearLocalSales} from "./sales-sync.js?v=20261213-salesman";
 export const ADMIN_APP_NAME=`dad-sales-admin`;
 export const ADMIN_UID=`BVvTHG5HYHVvhPIOt2lZsAwtgA32`;
 const allowed=new Set([`distribution.html`,`sync-lab.html`,`users.html`,`security.html`,`system-status.html`,`announcements.html`]);

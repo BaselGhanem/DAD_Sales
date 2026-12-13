@@ -12,11 +12,12 @@ import {getFirestore,collection,doc,getDocsFromServer,getDocFromServer,writeBatc
 import {accessScope,scopeKey,matchesAccessScope} from "./scope.js?v=1";
 import {buildHierarchyIndex,hierarchyFor,sameHierarchy} from "./hierarchy.js?v=territory-1";
 import {territorySales} from "./territory-scope.js?v=2";
-import {comparisonVersion,projectSalesDay} from "./opportunity-projection.mjs?v=1";
+import {comparisonVersion,projectSalesDay} from "./opportunity-projection.mjs?v=2";
 const config={apiKey:"AIzaSyDScGjxy9GjmZhd7MmVRJTE3fy5CbfmXa0",authDomain:"dad-sales-50d3a.firebaseapp.com",projectId:"dad-sales-50d3a",storageBucket:"dad-sales-50d3a.firebasestorage.app",messagingSenderId:"759363682015",appId:"1:759363682015:web:10c08258b69dd1fa8f736a"};
 const ADMIN="BVvTHG5HYHVvhPIOt2lZsAwtgA32",app=initializeApp(config,"dad-sales-admin"),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true}),fmt=n=>new Intl.NumberFormat("en-US").format(n);
-const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager"]),cols=["rep","customer","customerName","area","team","group","item","date","month","value","units","bonus"],CHUNK=300000;
+import {COMMERCIAL_ROLE,validMasterColumns,sameColumns,hasSalesmanColumn,validateMasterRow,scopedColumnsFor,sellerAssigned} from "./sales-attribution.mjs?v=1";
+const roles=new Set(["rep","supervisor","chronic","anti-infective","country-manager",COMMERCIAL_ROLE]),CHUNK=300000;
 let busy=false,publishing=false,plan=null;
 const admin=()=>auth.currentUser?.uid===ADMIN;
 function requireAdmin(){if(!admin())throw Error(`Administrator authentication required.`)}
@@ -34,7 +35,7 @@ const manifest=(uid,year)=>doc(db,"userData",uid,"years",year);
 const chunkRef=(uid,year,date,h,i)=>doc(db,"userData",uid,"years",year,"chunks",`${date}_${h}_${i}`);
 const distribution=year=>doc(db,"system",`distribution-${year}`);
 const chronic=row=>/^cardio [1-4]$/.test(row[4].toLowerCase().replace(/\s+/g," "));
-const own=(u,r)=>u.role==="country-manager"||((u.role==="chronic"||u.role==="anti-infective")?u.teams.includes(r[4]):u.role==="supervisor"?!!u.team&&r[4]===u.team:r[0]===u.name);
+const own=(u,r)=>u.role===COMMERCIAL_ROLE?sellerAssigned(r):u.role==="country-manager"||((u.role==="chronic"||u.role==="anti-infective")?u.teams.includes(r[4]):u.role==="supervisor"?!!u.team&&r[4]===u.team:r[0]===u.name);
 const fingerprint=u=>scopeKey(u);
 function validateUser(s){const u=s.data();if(s.id!==u.uid||u.uid!==`dad-${u.id}`||!u.name||!roles.has(u.role)||!Array.isArray(u.teams)||u.active!==false)throw Error(`Invalid or active profile: ${s.id}. Staging requires inactive profiles.`);accessScope(u);return u}
 async function years(){const snap=await getDocsFromServer(collection(db,"masterData"));const list=snap.docs.filter(s=>/^staging-\d{4}$/.test(s.id)&&s.data().schema===1).map(s=>s.id.slice(8)).sort().reverse();$("year").replaceChildren();for(const y of list)$("year").add(new Option(y,y));if(!list.length)throw Error(`No published master sales year found.`)}
@@ -54,7 +55,7 @@ $("analyze").addEventListener("click",async()=>{
  const year=$("year").value;status(`Reading master manifest and user profiles…`);
  const [ms,us,ds]=await Promise.all([getDocFromServer(master(year)),getDocsFromServer(collection(db,"users")),getDocFromServer(distribution(year))]);
  if(!ms.exists())throw Error(`Master manifest not found.`);const m=ms.data();
- if(m.schema!==1||JSON.stringify(m.columns)!==JSON.stringify(cols)||m.year!==year||!m.revision)throw Error(`Invalid master manifest.`);
+ if(m.schema!==1||!validMasterColumns(m.columns)||m.year!==year||!m.revision)throw Error(`Invalid master manifest.`);
  const profiles=us.docs.map(validateUser).sort((a,b)=>a.id.localeCompare(b.id));if(!profiles.length)throw Error(`No employee profiles found.`);
  const hierarchyIndex=buildHierarchyIndex(profiles);
  const dates=Object.keys(m.days).sort();let done=0;progress(0,dates.length);
@@ -62,7 +63,7 @@ $("analyze").addEventListener("click",async()=>{
   const d=m.days[date];if(!Number.isInteger(d.chunks)||d.chunks<1||d.chunks>100)throw Error(`Invalid chunk count: ${date}`);
   const parts=await parallel(Array.from({length:d.chunks},(_,i)=>i),4,async i=>{const s=await getDocFromServer(masterChunk(year,date,d.hash,i));if(!s.exists())throw Error(`Missing master chunk ${date}/${i}`);const x=s.data();if(x.date!==date||x.index!==i||x.hash!==d.hash)throw Error(`Invalid master chunk metadata.`);return x.payload.toUint8Array()});
   const raw=await transform(join(parts),"gunzip");if(await hash(raw)!==d.hash)throw Error(`Master hash mismatch: ${date}`);
-  const rows=JSON.parse(dec.decode(raw));if(!Array.isArray(rows)||rows.length!==d.rows||rows.some(r=>!Array.isArray(r)||r.length!==cols.length||r[7]!==date))throw Error(`Master rows invalid: ${date}`);
+  const rows=JSON.parse(dec.decode(raw));if(!Array.isArray(rows)||rows.length!==d.rows||rows.some(r=>!validateMasterRow(r,m.columns,date)))throw Error(`Master rows invalid: ${date}`);
   progress(++done,dates.length);if(done%10===0)status(`Verified master days: ${done}/${dates.length}`);return {date,rows};
  });
  const all=daily.flatMap(d=>d.rows);if(all.length!==m.rows)throw Error(`Master row count mismatch.`);
@@ -70,11 +71,13 @@ $("analyze").addEventListener("click",async()=>{
  const users=[];let totalChunks=0,bytes=0,ownRows=0,compareRows=0;
  for(let k=0;k<profiles.length;k++){
   const u=profiles[k],old=prior[k];if(old&&old.schema!==1)throw Error(`Unknown user manifest schema.`);
+  const columns=scopedColumnsFor(u.role,m.columns);
+  if(u.role===COMMERCIAL_ROLE&&!hasSalesmanColumn(columns)){users.push({profile:u,changed:false,ownCount:0,compareCount:0,scope:fingerprint(u),oldRevision:old?.revision??null,changes:[],bytes:0});continue;}
   const scoped=territorySales(u,profiles),owns=scoped||((r)=>own(u,r));
   const owned=all.filter(owns),areas=new Set(owned.map(r=>r[3])),restrict=u.role==="chronic"||(u.role==="rep"&&owned.some(chronic));
   const days={},changes=[];let ownCount=0,compareCount=0,userBytes=0;
   for(const d of daily){
-   const {projected,ownCount:ownDay,compareCount:comparisonDay}=projectSalesDay(d.rows,{owns,areas,companyWide:u.role==="country-manager",chronicOnly:restrict,anonymousComparison:!!scoped,hideBonus:u.role==="rep"});
+   const {projected,ownCount:ownDay,compareCount:comparisonDay}=projectSalesDay(d.rows,{owns,areas,companyWide:u.role==="country-manager",chronicOnly:restrict,anonymousComparison:!!scoped,hideBonus:u.role==="rep",role:u.role,includeSalesman:hasSalesmanColumn(columns)});
    ownCount+=ownDay;compareCount+=comparisonDay;
    if(!projected.length)continue;
    const raw=enc.encode(JSON.stringify(projected)),h=await hash(raw),prev=old?.days?.[d.date];
@@ -84,8 +87,8 @@ $("analyze").addEventListener("click",async()=>{
   }
   const hierarchy=hierarchyFor(u,hierarchyIndex);
   const opportunityComparison=scoped?comparisonVersion:0;
-  const changed=!old||(old.opportunityComparison??0)!==opportunityComparison||!sameHierarchy(old.hierarchy,hierarchy)||old.sourceRevision!==m.revision||!matchesAccessScope(old,u)||JSON.stringify(old.days)!==JSON.stringify(days);
-  users.push({profile:u,hierarchy,opportunityComparison,oldRevision:old?.revision??null,scope:fingerprint(u),days,changes,changed,ownCount,compareCount,bytes:userBytes,restrict});
+  const changed=!old||!sameColumns(old.columns,columns)||(old.opportunityComparison??0)!==opportunityComparison||!sameHierarchy(old.hierarchy,hierarchy)||old.sourceRevision!==m.revision||!matchesAccessScope(old,u)||JSON.stringify(old.days)!==JSON.stringify(days);
+  users.push({profile:u,columns,hierarchy,opportunityComparison,oldRevision:old?.revision??null,scope:fingerprint(u),days,changes,changed,ownCount,compareCount,bytes:userBytes,restrict});
   bytes+=userBytes;ownRows+=ownCount;compareRows+=compareCount;progress(k+1,profiles.length);status(`Prepared account ${k+1}/${profiles.length}…`);
  }
  const changedUsers=users.filter(u=>u.changed).length,needsPublish=changedUsers>0||!ds.exists()||ds.data().sourceRevision!==m.revision;
@@ -112,7 +115,7 @@ $("publish").addEventListener("click",async()=>{
   if(ms.data()?.revision!==p.masterRevision||(ds.exists()?ds.data().revision:null)!==p.oldDistRevision)throw Error(`Source or distribution changed. Re-analyze.`);
   const snapshots=await Promise.all(p.users.map(async u=>[await tx.get(doc(db,"users",u.profile.uid)),await tx.get(manifest(u.profile.uid,p.year))]));
   for(let i=0;i<p.users.length;i++){const u=p.users[i],[profile,old]=snapshots[i];if(!profile.exists()||fingerprint(validateUser(profile))!==u.scope||(old.exists()?old.data().revision:null)!==u.oldRevision)throw Error(`Profile or manifest changed. Re-analyze.`)}
-  for(const u of p.users)if(u.changed)tx.set(manifest(u.profile.uid,p.year),{schema:1,columns:["scopeFlag",...cols],year:p.year,revision,sourceRevision:p.masterRevision,scope:u.scope,accessScope:accessScope(u.profile),hierarchy:u.hierarchy,days:u.days,earliest:p.earliest,latest:p.latest,ownRows:u.ownCount,comparisonRows:u.compareCount,...(u.opportunityComparison?{opportunityComparison:u.opportunityComparison}:{}),publishedAt:serverTimestamp()});
+  for(const u of p.users)if(u.changed)tx.set(manifest(u.profile.uid,p.year),{schema:1,columns:u.columns,...(hasSalesmanColumn(u.columns)?{salesmanAvailable:true}:{}),year:p.year,revision,sourceRevision:p.masterRevision,scope:u.scope,accessScope:accessScope(u.profile),hierarchy:u.hierarchy,days:u.days,earliest:p.earliest,latest:p.latest,ownRows:u.ownCount,comparisonRows:u.compareCount,...(u.opportunityComparison?{opportunityComparison:u.opportunityComparison}:{}),publishedAt:serverTimestamp()});
   tx.set(distribution(p.year),{schema:1,year:p.year,revision,sourceRevision:p.masterRevision,accounts:p.users.length,publishedAt:serverTimestamp()});
  });
  reset();status(`USER STAGING PUBLISHED\nYear: ${p.year}\nAccounts: ${p.users.length}\nVerified user chunks: ${todo.length}\nEstimated writes: ${p.writes}\nEmployee profiles remain inactive. No live dashboard changed.`);

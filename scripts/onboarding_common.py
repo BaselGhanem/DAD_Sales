@@ -33,7 +33,7 @@ DIRECTORY = "loginDirectory/accounts"
 
 LOCK = "system/account-operations-lock"
 
-ROLES = {"rep", "supervisor", "chronic", "anti-infective", "country-manager"}
+ROLES = {"rep", "supervisor", "chronic", "anti-infective", "country-manager", "commercial-manager"}
 
 def need(condition, message):
     if not condition:

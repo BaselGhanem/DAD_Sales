@@ -8,7 +8,8 @@
     {key:"value",label:"Value",type:"number"},
     {key:"units",label:"Units",type:"number"}
   ];
-  const byKey = Object.fromEntries(columns.map(column => [column.key,column]));
+  const salesmanColumn={key:"salesman",label:"Salesman",type:"text"};
+  const byKey = Object.fromEntries([...columns,salesmanColumn].map(column => [column.key,column]));
   const compare = new Intl.Collator(["en","ar"], {numeric:true,sensitivity:"base"}).compare;
   const decimal = new Intl.NumberFormat("en-GB", {minimumFractionDigits:2,maximumFractionDigits:3});
   const quantity = new Intl.NumberFormat("en-GB", {maximumFractionDigits:6});
@@ -42,7 +43,8 @@
       return order*(typeof x==="number"&&typeof y==="number"?x-y:compare(String(x??""),String(y??"")));
     });
   }
-  function mount({rows,years,year,availableYears=[year],changeYear}) {
+  function mount({rows,years,year,availableYears=[year],changeYear,showSalesman=false}) {
+    const reportColumns=showSalesman?[...columns.slice(0,2),salesmanColumn,...columns.slice(2)]:columns;
     const dashboard=document.getElementById("dashboard"), sales=document.getElementById("salesView");
     if (!dashboard || !sales) return null;
     const $ = (tag,classes,content) => {
@@ -142,14 +144,14 @@
     const tally=$("span","ol-tally");tally.setAttribute("role","status");
     info.append($("strong","","Sales transactions"),tally);
     bar.append(info,tools);
-    let filters={}, order=columns.map(c=>c.key), sort={key:"date",direction:"desc"}, result=[], ready=false;
+    let filters={}, order=reportColumns.map(c=>c.key), sort={key:"date",direction:"desc"}, result=[], ready=false;
     // A single continuous list. Use a render window on large account reports to avoid a huge DOM.
     const rowHeight=38, renderAllLimit=1000, overscan=12;
     let virtual=false, paintedStart=-1, paintedEnd=-1, paintFrame=0;
     const resetFilters=()=>{filters={};render(true);};
     const clear=button("Clear filters","ol-pill",resetFilters);
     const resetLayout=button("Reset layout","ol-pill",()=>{
-      order=columns.map(c=>c.key);sort={key:"date",direction:"desc"};render(true);scroll.scrollLeft=0;
+      order=reportColumns.map(c=>c.key);sort={key:"date",direction:"desc"};render(true);scroll.scrollLeft=0;
     });
     const jump = (icon,name,x,y) => button(icon,"ol-arrow",()=>scrollByAmount(x,y),name);
     const arrows=$("div","ol-arrows");
@@ -273,7 +275,7 @@
       const fragment=document.createDocumentFragment();
       const spacer=height=>{
         const row=$("tr","ol-spacer"),cell=$("td");
-        row.setAttribute("aria-hidden","true");cell.colSpan=columns.length;
+        row.setAttribute("aria-hidden","true");cell.colSpan=reportColumns.length;
         cell.style.setProperty("--ol-spacer-height",height+"px");row.append(cell);fragment.append(row);
       };
       if(start)spacer(start*rowHeight);
@@ -292,7 +294,7 @@
       if(!result.length){
         const row=$("tr"), cell=$("td","ol-empty",from.value&&to.value&&from.value<=to.value?
           "No transactions match these filters.":"Choose a valid date range.");
-        cell.colSpan=columns.length;row.append(cell);fragment.append(row);
+        cell.colSpan=reportColumns.length;row.append(cell);fragment.append(row);
       }
       body.replaceChildren(fragment);
       syncScrollControls();

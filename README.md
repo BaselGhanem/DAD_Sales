@@ -8,9 +8,17 @@ Keep employee credentials and actual sales or target workbooks out of this publi
 
 The removal of files from the current branch does not erase copies in prior commits, forks, or local clones. Do not restore those data files to the public branch.
 
+## Commercial Manager provisioning
+
+- In the isolated User Management console, create one inactive **Commercial Manager** profile. Leave Teams empty. Publish the relevant annual files with the `Salesman` column through Daily Sales before activating the account.
+- In Daily Sales Update, use the complete cumulative Up.xlsx for the year. Each transaction keeps independent MR and Salesman attribution; rows without Salesman stay in Country totals, are labeled Unassigned in its Salesmen view, and are not credited in the Commercial view. Older years stay available in Medical Representatives mode until their own workbook has a Salesman column. Medical representative targets never become salesperson targets.
+- Activation/restoration checks the new user's exact scope, a matching published revision, and a Commercial Manager manifest with `salesmanAvailable` and nonempty own rows. Country Manager keeps its current scope and may view the two attribution dimensions separately. Employee dataset rules remain owner-only with exact access scope and approved years; no rule needs another account's data, master data, or admin access.
+- The separate Admin Dashboard Preview continues to list only roles it can render; use the protected Employee portal to validate the new Commercial Manager dashboard.
+- Deploy the allowlisted isolated Hosting build for User Management changes (see `admin-hosting/`); the GitHub Pages Employee and Admin Center assets update separately. Never place employee profiles, credentials, or workbooks in this repository.
+
 ## Employee app updates
 
-The employee pages check the same-origin static `firebase-employee/app-release.json` at launch or when returning to the app, at most once a minute. Bump the integer `build` in the release file and all six employee pages' `dad-app-build` meta tags together for each employee-app release; do not bump only the release file. Pages validate that the current route can serve the newer version before showing Update. The check does not call Firestore, and updating does not clear sign-in or sales storage.
+The employee pages check the same-origin static `firebase-employee/app-release.json` at launch or when returning to the app, at most once a minute. Bump the integer `build` in the release file and all seven employee pages' `dad-app-build` meta tags together for each employee-app release; do not bump only the release file. Pages validate that the current route can serve the newer version before showing Update. The check does not call Firestore, and updating does not clear sign-in or sales storage.
 
 ### Territory history in Daily Sales Update
 - Upload the newest full-year Up.xlsx and choose Analyze daily update. The table previews reassignment of old movements to the current representative, keyed by area and sales team. Warehouse/master transactions (including their original representative labels) and all numeric fields stay unchanged. Only employee report attribution is reprojected.

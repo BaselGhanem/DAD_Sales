@@ -30,7 +30,7 @@ function calculate(company,ownRows,customer,from,to,context){
  return {own,other,companySales,otherValue,net:S.sum(own),units:S.sum(own,`units`),last,products};
 }
 window.CustomerProfileMath={calculate};
-window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=false,chronicComparison=false,bonusView=null,tableMetrics=false}){
+window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=false,chronicComparison=false,bonusView=null,tableMetrics=false,scopeLabel=null}){
  let customer,context,inheritedContext,chart,page=1,otherPage=1,model,opener,profilePeriod=`custom`;
  const dialog=$(`customerProfile`),from=$(`profileFrom`),to=$(`profileTo`);
  const date=d=>d?d.split(`-`).reverse().join(`/`):`—`;
@@ -162,7 +162,7 @@ window.CustomerProfiles={init({rows,ownRows,latest,years,getContext,missingOnly=
     labels:keys.map(value=>daily?value.slice(8,10):`${value.slice(5,7)}-${value.slice(0,4)}`),
     datasets:[
      {label:`Your items`,data:keys.map(key=>ownByPeriod.get(key)??0),borderColor:`#099999`,backgroundColor:`#09999915`,order:1,fill:true,tension:.3,pointRadius:3},
-     {label:chronicComparison?`Chronic total`:`Company total`,data:keys.map(key=>companyByPeriod.get(key)??0),borderColor:`#6557a6`,backgroundColor:`#6557a610`,order:2,fill:true,tension:.3,pointRadius:3,valueLabelColor:`#6557a6`,avoidLabelOverlapWith:0}
+     {label:scopeLabel||(chronicComparison?`Chronic total`:`Company total`),data:keys.map(key=>companyByPeriod.get(key)??0),borderColor:`#6557a6`,backgroundColor:`#6557a610`,order:2,fill:true,tension:.3,pointRadius:3,valueLabelColor:`#6557a6`,avoidLabelOverlapWith:0}
     ]
    },
    options:{

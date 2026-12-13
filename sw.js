@@ -1,7 +1,7 @@
 /* Firebase cutover. Keep the legacy worker URL so installed copies receive this update. */
 const root = new URL("./", self.registration.scope);
 const legacyCaches = name => /^dad-sales-(?:shell-|demo-jordan-map-|annual-workbooks-)/.test(name);
-const roles = new Set(["representative.html","supervisor.html","business-unit-chronic.html","business-unit-anti-infective.html","country-manager.html"]);
+const roles = new Set(["representative.html","supervisor.html","business-unit-chronic.html","business-unit-anti-infective.html","country-manager.html","commercial-manager.html"]);
 function destination(url) {
  const path = url.pathname.slice(root.pathname.length);
  let dest;

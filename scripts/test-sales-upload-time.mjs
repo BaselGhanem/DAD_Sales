@@ -34,7 +34,14 @@ const dash=await read("firebase-employee/dashboard.js");
 assert.match(dash,/latest=active\.latest;selectedYear=active\.year/);
 assert.match(dash,/salesUploadLabel\(active\.sourceUploadedAt,active\.year\)/);
 assert.doesNotMatch(dash,/Latest sales date/);
-for(const role of ["representative","supervisor","country-manager","business-unit-chronic","business-unit-anti-infective"]){
- assert.match(await read("firebase-employee/"+role+".html"),/dashboard\.js\?v=20261210-upload-label/);
+const build=JSON.parse(await read("firebase-employee/app-release.json")).build;
+const cacheKeys=new Set();
+for(const role of ["representative","supervisor","country-manager","commercial-manager","business-unit-chronic","business-unit-anti-infective"]){
+ const page=await read("firebase-employee/"+role+".html");
+ const cacheKey=page.match(/dashboard\.js\?v=([^"\s]+)/)?.[1];
+ assert.ok(cacheKey,role+" must use a versioned dashboard asset");
+ cacheKeys.add(cacheKey);
+ assert.ok(page.includes('name="dad-app-build" content="'+build+'"'));
 }
-console.log("PASS: source-change clock, unchanged/no-op/archive clock, legacy fallback, Amman timezone, employee header and all five roles.");
+assert.equal(cacheKeys.size,1,"All roles use the same dashboard release");
+console.log("PASS: upload clock, legacy fallback, Amman timezone and employee version parity for all roles.");

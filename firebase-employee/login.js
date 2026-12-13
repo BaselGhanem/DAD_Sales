@@ -1,6 +1,6 @@
 import {createAccountPicker} from "./account-picker.js?v=20261206-all-sheets";
-import {getDirectory,currentEmployee,login,route,logout,roleNames} from "./source.js?v=20261206-independent-cache";
-const $=id=>document.getElementById(id),buttons=[...document.querySelectorAll("[data-role]")],single=new Set(["chronic","anti-infective","country-manager"]);
+import {getDirectory,currentEmployee,login,route,logout,roleNames} from "./source.js?v=20261213-commercial-role";
+const $=id=>document.getElementById(id),buttons=[...document.querySelectorAll("[data-role]")],single=new Set(["chronic","anti-infective","country-manager","commercial-manager"]);
 const accountPicker=createAccountPicker($("username"));
 let directory=[],role="",busy=false,trigger;
 const view=id=>["roles","auth","success"].forEach(x=>$(x).hidden=x!==id);
