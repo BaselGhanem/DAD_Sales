@@ -196,6 +196,10 @@ window.DadOldLayout?.mount({rows,years,year:selectedYear,showSalesman:commercial
  availableYears:availableYears.map(option=>option.value),
  changeYear:year=>{pharma?.markNavigation(`filter`);const url=new URL(route(user,year),location.href);url.searchParams.set(`_dad_view`,`old-layout`);location.assign(url);}
 });
+if(peopleManager)window.DadCustomerItems?.mount({user,rows,year:selectedYear,latest,uploadLabel,salesmanAvailable,
+ availableYears:availableYears.map(option=>option.value),
+ changeYear:year=>{pharma?.markNavigation(`filter`);const url=new URL(route(user,year),location.href);url.searchParams.set(`_dad_view`,`customer-items`);location.assign(url);}
+});
 const opportunityProfileContext=window.SalesOpportunities.init({rows:comparisonRows,ownRows:customerViewRows,latest,years,chronicComparison,comparisonReady:!supervisor||!user.team.startsWith("__territory_")?null:new Set(datasets.filter(x=>x.opportunityComparison===1).map(x=>x.year)),showBonus:businessUnit,personKey:commercialManager?`salesman`:`rep`});
 window.CustomerProfiles.init({
  rows:comparisonRows, ownRows:customerViewRows, latest, years, chronicComparison, bonusView:leadership?BonusView:null, tableMetrics:businessUnit, missingOnly:businessUnit||peopleManager,scopeLabel:commercialManager?`Commercial total`:undefined,

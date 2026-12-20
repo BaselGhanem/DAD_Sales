@@ -193,6 +193,7 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
  const SALES_VS_TARGET_ENABLED = false; // Restore to true when the feature is re-enabled.
  const comparison = $(`comparison-page`);
  const oldLayout = $(`oldLayout`);
+ const customerItems = $(`customerItems`);
  const tabs = [...document.querySelectorAll(`#dashboard [data-tab]`)];
  const mobileButtons = [...document.querySelectorAll(`.mobile-nav button`)];
  const setSelected = (button, selected) => {
@@ -204,9 +205,11 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
   const isSales = name === `sales`;
   const isComparison = name === `sales-target` && comparison;
   const isOldLayout = name === `old-layout` && !!oldLayout;
+  const isCustomerItems = name === `customer-items` && !!customerItems;
   priorityMode = name === `priorities`;
   $(`salesView`).hidden = !isSales;
-  $(`opportunities`).hidden = isSales || !!isComparison || isOldLayout;
+  $(`opportunities`).hidden = isSales || !!isComparison || isOldLayout || isCustomerItems;
+  if (customerItems) customerItems.hidden = !isCustomerItems;
   if (oldLayout) oldLayout.hidden = !isOldLayout;
   $(`opportunities`).dataset.insightView=priorityMode?`follow-up`:`opportunities`;
   if (comparison) comparison.hidden = !isComparison;
@@ -216,6 +219,7 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
    setSelected(button, selected);
   }
   if (isOldLayout) oldLayout.dispatchEvent(new Event(`old-layout-open`));
+  else if (isCustomerItems) customerItems.dispatchEvent(new Event(`customer-items-open`));
   else if (isComparison) comparison.dispatchEvent(new Event(`target-view-open`));
   else if (!isSales) render();
  }
@@ -237,12 +241,13 @@ if(problem){KpiCounter.text(`oppCount`,`—`);KpiCounter.text(`oppValue`,`—`)}
  // An in-app year switch can use a one-shot link; ordinary tabs never become a saved start page.
  const oneShot = new URL(location.href);
  const keepOldLayout = oneShot.searchParams.get(`_dad_view`) === `old-layout`;
- if (keepOldLayout || [`#old-layout`,`#sales-vs-target`].includes(oneShot.hash)) {
+ const keepCustomerItems = oneShot.searchParams.get(`_dad_view`) === `customer-items`;
+ if (keepOldLayout || keepCustomerItems || [`#old-layout`,`#sales-vs-target`].includes(oneShot.hash)) {
   oneShot.searchParams.delete(`_dad_view`);
   if ([`#old-layout`,`#sales-vs-target`].includes(oneShot.hash)) oneShot.hash=``;
   history.replaceState(history.state,``,oneShot.href);
  }
- showView(keepOldLayout && oldLayout ? `old-layout` : `sales`);
+ showView(keepOldLayout && oldLayout ? `old-layout` : keepCustomerItems && customerItems ? `customer-items` : `sales`);
  window.addEventListener(`pageshow`,event=>{if(event.persisted)showView(`sales`);});
  return customer=>{
   const result=current.find(entry=>entry.customer===customer);
