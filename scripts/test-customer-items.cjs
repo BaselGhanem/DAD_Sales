@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-const {build,list}=require("../firebase-employee/customer-items.js");
+const {build,flat}=require("../firebase-employee/customer-items.js");
 const r=(date,c,rep,salesman,units,bonus,value)=>({date,group:"Amuretic",item:"Amuretic 50 Mg",customer:c,customerName:"صيدلية تجريبية",rep,salesman,units,bonus,value});
 const data=[r("2026-01-10","a","MR 1","SR 1",25,3,35.75),r("2026-01-11","a","MR 1","SR 1",-2,-1,-2.86),r("2026-12-02","b","MR 2","SR 1",3,0,4.29),r("2026-12-04","c","MR 2","",1,null,1.43),r("2025-12-05","c","MR 2","SR 2",5,1,50)];
 const options={role:"country-manager",year:"2026"};
@@ -8,8 +8,8 @@ assert.equal(t.mode,"rep");assert.equal(t.customers,3);assert.equal(t.top.sums[0
 assert.equal(t.top.sums[0][12],27);assert.equal(t.top.sums[0][4],null);assert.ok(Math.abs(t.top.sums[2][12]-38.61)<1e-8);
 const c=build(data,{...options,role:"commercial-manager",personnel:"rep"});assert.equal(c.mode,"salesman");assert.equal(c.top.sums[0][12],26);
 const s=build(data,{...options,personnel:"salesman"});assert.equal(s.top.sums[0][12],27);
-const displayed=list(c.top,new Set(),()=>true);assert.equal(displayed.filter(n=>n.depth===3).length,2);
-assert.equal(list(c.top,new Set(),()=>false).length,1);
+const displayed=flat(c.top);assert.equal(displayed.length,2);assert.equal(displayed[0].labels[2],'SR 1');
+assert.ok(displayed.every(row=>row.labels.length===4));
 const search=build(data,{...options,term:"صيدلية تجريبية amuretic",month:"12",person:"MR 2"});assert.equal(search.movements,2);assert.equal(search.top.sums[0][12],4);
 assert.throws(()=>build(data,{...options,role:"rep"}),/Unauthorized/);
 console.log("Customer Items matrix: totals, refunds, months, access, attribution, search, and duplicate names passed.");
