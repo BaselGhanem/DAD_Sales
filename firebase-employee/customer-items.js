@@ -42,15 +42,81 @@ function flat(top){
  }};
  walk(top,[]);return rows;
 }
-function excelRows(report,visible,active){
- const metric=["Units","Bonus","Value"][active],blank=[null,null,null];
- const numbers=values=>values.map(v=>v==null?null:Math.abs(v)<1e-8?0:v);
+const excelOrder=[0,1,2],excelLabels=["Units","Bonus","Value"];
+function excelRows(report,visible,year){
+ const blanks=n=>Array(n).fill(null);
+ const numbers=a=>a.map(v=>v==null?null:Math.abs(v)<1e-8?0:v);
+ const fields=[labels[0],labels[1],report.mode==="salesman"?"Sales Rep":"Medical Rep",labels[3]];
  return [
-  ["Sales value subtotal",...blank,...numbers(report.top.sums[2])],
-  ["Total "+metric,...blank,...numbers(report.top.sums[active])],
-  [labels[0],labels[1],report.mode==="salesman"?"Sales Rep":"Medical Rep",labels[3],...months,"Total"],
-  ...visible.map(row=>[...row.labels,...numbers(row.sums[active])])
+  ["CUSTOMERS BY ITEM",...blanks(42)],
+  [year+"  |  "+fields[2]+"  |  "+visible.length.toLocaleString("en")+" rows  |  Units / Bonus / Value",...blanks(42)],
+  ["NET SALES VALUE SUBTOTAL",...blanks(3),...excelOrder.flatMap(()=>numbers(report.top.sums[2]))],
+  ["TOTAL BY MEASURE",...blanks(3),...excelOrder.flatMap(i=>numbers(report.top.sums[i]))],
+  [...blanks(4),...excelOrder.flatMap(i=>[excelLabels[i].toUpperCase(),...blanks(12)])],
+  [...fields,...excelOrder.flatMap(()=>[...months,"Total"])],
+  ...visible.map(row=>[...row.labels,...excelOrder.flatMap(i=>numbers(row.sums[i]))])
  ];
+}
+function makeExcel(x,report,visible,year,filters){
+ const ws=x.utils.aoa_to_sheet(excelRows(report,visible,year)),fs=x.utils.aoa_to_sheet([["REPORT FILTERS",""],["Filter","Selection"],...filters]);
+ ws["!cols"]=[{wch:22},{wch:32},{wch:26},{wch:40},...excelOrder.flatMap(()=>[...months.map(()=>({wch:15})),{wch:17}])];
+ ws["!rows"]=[{hpt:33},{hpt:22},{hpt:22},{hpt:21},{hpt:23},{hpt:22}];
+ ws["!merges"]=[[0,0,42],[1,0,42],[2,0,3],[3,0,3],[4,0,3],[4,4,16],[4,17,29],[4,30,42]].map(([r,a,b])=>({s:{r,c:a},e:{r,c:b}}));
+ // Above the Excel filter row, keep the subtotals responsive to any additional Excel filtering.
+ const last=visible.length+6;
+ for(let c=4;c<43;c++){
+  const actual=x.utils.encode_col(c),value=x.utils.encode_col(30+(c-4)%13);
+  for(const [row,col] of [[3,value],[4,actual]]){const addr=actual+row;const v=ws[addr]?.v??0;ws[addr]={t:"n",v,f:"SUBTOTAL(109,"+col+"7:"+col+last+")"};}
+ }
+ ws["!autofilter"]={ref:"A6:AQ"+last};
+ fs["!cols"]=[{wch:30},{wch:70}];fs["!rows"]=[{hpt:30},{hpt:21}];fs["!merges"]=[{s:{r:0,c:0},e:{r:0,c:1}}];
+ const book=x.utils.book_new();x.utils.book_append_sheet(book,ws,"Customers by Item");x.utils.book_append_sheet(book,fs,"Filters");
+ const bytes=x.write(book,{bookType:"xlsx",type:"array"});
+ const textEncoder=new TextEncoder(),textDecoder=new TextDecoder();
+ const zip=x.CFB.read(bytes instanceof ArrayBuffer?new Uint8Array(bytes):bytes,{type:"array"});
+ function get(name){const entry=x.CFB.find(zip,"/"+name);if(!entry)throw Error("Cannot format workbook: "+name);return entry;}
+ function patch(name,fn){const e=get(name),body=textEncoder.encode(fn(textDecoder.decode(e.content)));e.content=body;e.size=body.length;}
+ const colors=["FFFFFF","123543","E6F3F1","CFECE6","EAF4F6","17535F","514572","00766D","DDF1F3","EFEAF9","D5EFE9","F3F8F9","DBEFEC","E9F1F4"];
+ const fills=colors.map(c=>'<fill><patternFill patternType="solid"><fgColor rgb="FF'+c+'"/><bgColor indexed="64"/></patternFill></fill>').join("");
+ const font=(c,size=10,bold=false)=>'<font>'+(bold?"<b/>":"")+'<sz val="'+size+'"/><color rgb="FF'+c+'"/><name val="Calibri"/></font>';
+ const fonts=[font("172E3A"),font("FFFFFF",19,true),font("234B54",11,true),font("FFFFFF",11,true),font("123C43",10,true),font("123C43",10),font("004D47",10,true)].join("");
+ const spec=[
+  [0,0,0,"left"],[1,3,0,"left"],[2,4,0,"left"],[4,5,0,"left"],[6,5,165,"right"],[4,6,0,"left"],[4,6,164,"right"],[4,6,165,"right"],
+  [3,3,0,"left"],[3,7,0,"center"],[3,8,0,"center"],[3,9,0,"center"],[4,10,0,"center"],[4,11,0,"center"],[6,12,0,"center"],
+  [0,2,0,"left"],[0,13,0,"left"],[5,2,164,"right"],[5,13,164,"right"],[5,2,165,"right"],[5,13,165,"right"],[6,14,164,"right"],[6,14,165,"right"]
+ ];
+ const formats=spec.map(([fontId,fillId,numFmtId,align])=>'<xf numFmtId="'+numFmtId+'" fontId="'+fontId+'" fillId="'+fillId+'" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="'+align+'" vertical="center"/></xf>').join("");
+ const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.##;[Red]-#,##0.##"/><numFmt numFmtId="165" formatCode="#,##0.00#;[Red]-#,##0.00#"/></numFmts><fonts count="7">'+fonts+'</fonts><fills count="'+(colors.length+2)+'"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fills+'</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+spec.length+'">'+formats+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/></styleSheet>';
+ const measures=c=>c<17?0:c<30?1:2;
+ function cellStyle(c,r,summary){
+  if(summary)return r===1?1:r===2?8:r%2===0?16:15;
+  if(r===1)return 1;if(r===2)return 2;
+  if(r===3)return c<4?3:4;
+  if(r===4)return c<4?5:measures(c)===2?7:6;
+  if(r===5)return c<4?8:9+measures(c);
+  if(r===6)return c<4?8:12+measures(c);
+  const alt=r%2===0?1:0;
+  return c<4?15+alt:[16,29,42].includes(c)?(measures(c)===2?22:21):measures(c)===2?19+alt:17+alt;
+ }
+ function sheetXml(xml,summary){
+  const view='<sheetViews><sheetView workbookViewId="0" showGridLines="0">'+(summary?"":'<pane xSplit="4" ySplit="6" topLeftCell="E7" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="E7" sqref="E7"/>')+'</sheetView></sheetViews>';
+  const prefix=/<sheetViews\b[^>]*>[\s\S]*?<\/sheetViews>/;
+  xml=prefix.test(xml)?xml.replace(prefix,view):xml.replace(/<(?:sheetFormatPr|cols|sheetData)\b/,m=>view+m);
+  return xml.replace(/<c\b([^>]*)>/g,(match,a)=>{
+   const ref=a.match(/\br="([A-Z]+)(\d+)"/);if(!ref)return match;
+   const col=x.utils.decode_col(ref[1]),row=Number(ref[2]);const end=a.endsWith("/")?"/":"";
+   return "<c"+a.replace(/\s+s="\d+"/g,"").replace(/\/$/,"")+' s="'+cellStyle(col,row,summary)+'"'+end+">";
+  });
+ }
+ patch("xl/styles.xml",()=>styles);
+ patch("xl/worksheets/sheet1.xml",s=>sheetXml(s,false));
+ patch("xl/worksheets/sheet2.xml",s=>sheetXml(s,true));
+ return x.CFB.write(zip,{fileType:"zip",type:"array",compression:true});
+}
+function saveExcel(bytes,name){
+ const url=URL.createObjectURL(new Blob([bytes instanceof ArrayBuffer?new Uint8Array(bytes):Uint8Array.from(bytes)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+ const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);
+ try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 }
 function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYears,changeYear}) {
  const role=user?.role;if(!["country-manager","commercial-manager"].includes(role))return;
@@ -148,22 +214,15 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  function exportExcel(){
   if(timer)refresh();if(!report||!visible.length)return;
   try{
-   const x=root.XLSX;if(!x?.utils||!x.writeFile)throw Error("Excel tools are unavailable. Refresh and try again.");
-   const ws=x.utils.aoa_to_sheet(excelRows(report,visible,active));
-   ws["!cols"]=[{wch:24},{wch:35},{wch:27},{wch:42},...Array.from({length:12},()=>({wch:17})),{wch:19}];
-   ws["!autofilter"]={ref:"A3:Q"+(visible.length+3)};
-   ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:3}},{s:{r:1,c:0},e:{r:1,c:3}}];
-   for(let r=0;r<visible.length+3;r++){if(r===2)continue;for(let c=4;c<17;c++){const cell=ws[x.utils.encode_cell({r,c})];if(cell?.t==="n")cell.z=r===0||active===2?"#,##0.00#;[Red]-#,##0.00#":"#,##0.##;[Red]-#,##0.##";}}
-   const filterRows=[["Filter","Selection"],["Year",year],["Representative type",report.mode==="salesman"?"Sales Rep":"Medical Rep"],["Measure",metricLabels[active]],["Search",search.value||"All"],["Exported rows",visible.length]];
+   const x=root.XLSX;if(!x?.utils||!x?.CFB||!x.write)throw Error("Excel tools are unavailable. Refresh and try again.");
+   const filterRows=[["Year",year],["Representative type",report.mode==="salesman"?"Sales Rep":"Medical Rep"],["Included measures","Units, Bonus and Value"],["Search",search.value||"All"],["Exported rows",visible.length]];
    for(const [k,label] of fields){
     if(k==="team"&&!country){filterRows.push([label,"Not available for this role"]);continue;}
     const found=getOptions(k).filter(o=>chosen[k].has(o.v));
     if(found.length)for(const o of found)filterRows.push([label,o.label]);
     else filterRows.push([label,"All"]);
    }
-   const filtersSheet=x.utils.aoa_to_sheet(filterRows);filtersSheet["!cols"]=[{wch:24},{wch:50}];
-   const book=x.utils.book_new();x.utils.book_append_sheet(book,ws,"Customers by Item");x.utils.book_append_sheet(book,filtersSheet,"Filters");
-   x.writeFile(book,"Customers-by-Item-"+year+"-"+metricLabels[active]+".xlsx",{compression:true});exportMessage.textContent="Excel exported";
+   saveExcel(makeExcel(x,report,visible,year,filterRows),"Customers-by-Item-"+year+".xlsx");exportMessage.textContent="Excel exported";
   }catch(error){exportMessage.textContent=error?.message||"Export failed.";}
  }
 
@@ -230,5 +289,5 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  section.addEventListener("customer-items-open",()=>{if(!report)refresh();});
  return section;
 }
-const api={build,flat,excelRows,mount};if(typeof module!=="undefined")module.exports=api;else root.DadCustomerItems=api;
+const api={build,flat,excelRows,makeExcel,mount};if(typeof module!=="undefined")module.exports=api;else root.DadCustomerItems=api;
 })(globalThis);
