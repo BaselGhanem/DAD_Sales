@@ -8,7 +8,10 @@ const clean=x=>String(x??"").trim();
 const fold=x=>clean(x).normalize("NFKC").toLowerCase().replace(/[أإآٱ]/g,"ا").replace(/[\u0640\u064b-\u065f]/g,"");
 function node(key,label,depth){return {key,label,depth,children:new Map(),sums:metrics.map(()=>Array(13).fill(null))};}
 function add(n,r,m){metrics.forEach(([key],i)=>{let v=r[key];if(typeof v!=="number"||!Number.isFinite(v))return;for(const at of [m,12])n.sums[i][at]=(n.sums[i][at]??0)+v;});}
-function build(rows,{role,year,personnel,term="",group="",person="",month=""}) {
+const fields=[["person","Representative"],["group","Product group"],["item","Item"],["team","Team"],["customer","Customer"]];
+const dimension=(r,k,mode)=>clean(r[k==="person"?mode:k]);
+function matches(r,k,mode,selected){return !selected||!selected.size||selected.has(dimension(r,k,mode));}
+function build(rows,{role,year,personnel,term="",group="",person="",month="",filters={}}) {
  if(!["country-manager","commercial-manager"].includes(role)) throw new Error("Unauthorized report role");
  const mode=role==="commercial-manager"||personnel==="salesman"?"salesman":"rep";
  const top=node("all","Grand total",-1),customers=new Set(),items=new Set(),reps=new Set();
@@ -19,8 +22,8 @@ function build(rows,{role,year,personnel,term="",group="",person="",month=""}) {
   const mon=r.date.slice(5,7),m=Number(mon)-1;if(!Number.isInteger(m)||m<0||m>11)continue;
   const who=clean(r[mode]),g=clean(r.group),item=clean(r.item),customer=clean(r.customer),name=clean(r.customerName)||customer||"Unassigned customer";
   if(role==="commercial-manager"&&!who)continue;
-  if(group&&group!==g||person&&person!==who||month&&month!==mon)continue;
-  let hay;if(tokens.length){hay=fold([g,item,who||"Unassigned",name,customer].join(" "));if(!tokens.every(t=>hay.includes(t)))continue;}
+  if(group&&group!==g||person&&person!==who||month&&month!==mon||fields.some(([k])=>!(k==="team"&&role==="commercial-manager")&&!matches(r,k,mode,filters[k])))continue;
+  let hay;if(tokens.length){hay=fold([g,item,who||"Unassigned",name,customer,role==="country-manager"?r.team:""].join(" "));if(!tokens.every(t=>hay.includes(t)))continue;}
   movements++;if(customer)customers.add(customer);if(item)items.add(JSON.stringify([g,item]));if(who)reps.add(who);
   add(top,r,m);let parent=top;
   [[g,g||"Unassigned group"],[item,item||"Unassigned item"],[who,who||"Unassigned"],[customer||name,name]].forEach(([k,label],depth)=>{
@@ -39,6 +42,16 @@ function flat(top){
  }};
  walk(top,[]);return rows;
 }
+function excelRows(report,visible,active){
+ const metric=["Units","Bonus","Value"][active],blank=[null,null,null];
+ const numbers=values=>values.map(v=>v==null?null:Math.abs(v)<1e-8?0:v);
+ return [
+  ["Sales value subtotal",...blank,...numbers(report.top.sums[2])],
+  ["Total "+metric,...blank,...numbers(report.top.sums[active])],
+  [labels[0],labels[1],report.mode==="salesman"?"Sales Rep":"Medical Rep",labels[3],...months,"Total"],
+  ...visible.map(row=>[...row.labels,...numbers(row.sums[active])])
+ ];
+}
 function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYears,changeYear}) {
  const role=user?.role;if(!["country-manager","commercial-manager"].includes(role))return;
  const dashboard=document.getElementById("dashboard"),sales=document.getElementById("salesView");if(!dashboard||!sales)return;
@@ -52,12 +65,23 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  const toolbar=el("div","ci-filters"),select=(label,entries)=>{const wrap=el("label","ci-field"),s=el("select");wrap.append(el("span","",label),s);toolbar.append(wrap);for(const [v,t] of entries)s.add(new Option(t,v));return s;};
  const yearInput=select("Year",availableYears.map(y=>[y,y]));yearInput.value=year;
  const country=role==="country-manager";
- const mode=country?select("Representative type",[["rep","Medical Rep"],["salesman","Sales Rep"]]):null;
- if(mode&&!salesmanAvailable){mode.options[1].disabled=true;mode.options[1].textContent="Sales Rep (unavailable)";}
+ const mode=country?select("Representative type",[["salesman","Sales Rep"],["rep","Medical Rep"]]):null;
+ if(mode){mode.value=salesmanAvailable?"salesman":"rep";if(!salesmanAvailable){mode.options[0].disabled=true;mode.options[0].textContent="Sales Rep (unavailable for this year)";}}
  const base=country?rows:rows.filter(r=>clean(r.salesman));
- const options=(data,key)=>[...new Set(data.map(r=>clean(r[key])).filter(Boolean))].sort(collator.compare).map(v=>[v,v]);
- const group=select("Product group",[["","All product groups"],...options(base,"group")]);
- const people=select(country?"Representative":"Sales Rep",[["","All representatives"]]);
+ const chosen=Object.fromEntries(fields.map(([k])=>[k,new Set()]));
+ const key=()=>mode?.value==="rep"?"rep":"salesman";
+ const options=(k,mode)=>{
+  const names=new Map();
+  for(const row of base){
+   const v=dimension(row,k,mode);
+   if(names.has(v))continue;
+   names.set(v,k==="customer"?[clean(row.customerName)||v||"Unassigned",v].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).join(" · "):v||"Unassigned");
+  }
+  return [...names].map(([v,label])=>({v,label,folded:fold(label)})).sort((a,b)=>collator.compare(a.label,b.label));
+ };
+ const optionSets=new Map();
+ const getOptions=k=>{const id=k==="person"?k+":"+key():k;if(!optionSets.has(id))optionSets.set(id,options(k,key()));return optionSets.get(id);};
+
  const wrap=el("label","ci-field ci-search"),search=el("input");search.type="search";search.placeholder="Item, customer, rep or code";wrap.append(el("span","","Search"),search);toolbar.append(wrap);section.append(toolbar);
  const cards=el("div","ci-cards");section.append(cards);
  const panel=el("div","ci-panel"),tools=el("div","ci-tools");
@@ -67,7 +91,7 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  const prev=btn("Previous","",()=>{page--;frame.scrollTop=0;draw();}),next=btn("Next","",()=>{page++;frame.scrollTop=0;draw();});
  const pages=el("div","ci-actions");pages.append(prev,next);foot.append(status,pages);
  const subtitle=el("div","ci-table-title");subtitle.append(el("strong","","Monthly sales detail"),el("span","","The top row shows sales value by month in every mode."));
- const modeLabel=el("span","ci-mode");tools.append(subtitle,modeLabel);
+ const modeLabel=el("span","ci-mode"),exportMessage=el("span","ci-export-status");exportMessage.setAttribute("role","status");const excel=btn("Export to Excel","ci-excel",exportExcel),tableActions=el("div","ci-actions");tableActions.append(modeLabel,excel,exportMessage);tools.append(subtitle,tableActions);
  panel.append(tools,frame,foot);section.append(panel);
  const fabWrap=el("div","ci-fab-wrap"),popover=el("div","ci-fab-menu"),fab=btn("","ci-fab");popover.hidden=true;popover.id="ci-metric-picker";fab.setAttribute("aria-expanded","false");fab.setAttribute("aria-controls",popover.id);
  const fs=el("fieldset","ci-radios");fs.append(el("legend","","Select one measure"));
@@ -78,18 +102,73 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  for(const i of metricOrder){const l=el("label","ci-choice"),radio=el("input");radio.type="radio";radio.name="ci-metric";radio.value=String(i);radio.checked=i===active;radio.required=true;
  radio.onchange=()=>{if(!radio.checked)return;active=i;draw();setMenu(false,true);};
  l.append(radio,el("span","",metricLabels[i]));fs.append(l);}
- popover.append(fs);fabWrap.append(popover,fab);section.append(fabWrap);
+ popover.append(fs);
+ const filterFab=btn("Filters","ci-fab ci-filter-fab",()=>{setMenu(false);openFilters();});filterFab.setAttribute("aria-haspopup","dialog");
+ const fly=el("div","ci-fab-buttons");fly.append(filterFab,fab);fabWrap.append(popover,fly);section.append(fabWrap);
+ const sheet=el("dialog","ci-filter-sheet");sheet.setAttribute("aria-labelledby","ci-filter-title");
+ const sheetHeader=el("div","ci-filter-head"),titles=el("div"),title=el("h3","","Filter report");title.id="ci-filter-title";
+ titles.append(el("div","ci-filter-kicker","CUSTOMERS BY ITEM"),title,el("p","","Select multiple options. Filters work together."));
+ const close=btn("Close","ci-filter-close",()=>sheet.close());sheetHeader.append(titles,close);
+ const facets=el("div","ci-facets"),sheetFoot=el("div","ci-filter-foot"),count=el("span"),reset=btn("Clear all","",()=>{for(const k of Object.keys(draft))draft[k].clear();renderFilters();}),apply=btn("Apply filters","ci-apply",()=>{for(const [k] of fields)chosen[k]=new Set(draft[k]);sheet.close();refresh();});
+ sheetFoot.append(count,reset,apply);sheet.append(sheetHeader,facets,sheetFoot);section.append(sheet);
+ let draft={};
+ const filterCount=obj=>Object.values(obj).reduce((n,s)=>n+s.size,0);
+ function openFilters(){draft=Object.fromEntries(fields.map(([k])=>[k,new Set(chosen[k])]));renderFilters();sheet.showModal();}
+ sheet.addEventListener("close",()=>filterFab.focus());
+ function renderFilters(){
+  facets.replaceChildren();
+  for(const [k,label] of fields){
+   const card=el("section","ci-facet"),head=el("h4","",label);card.append(head);facets.append(card);
+   if(k==="team"&&!country){card.append(el("p","ci-scope-note","Team is only available to Country Manager."));continue;}
+   const q=el("input");q.type="search";q.placeholder="Find "+label.toLowerCase();q.setAttribute("aria-label",q.placeholder);
+   const choices=el("div","ci-facet-options"),footnote=el("small","ci-facet-count");
+   const local=el("div","ci-facet-actions"),all=btn("Select matches","",()=>{for(const x of filtered())draft[k].add(x.v);paint();}),clear=btn("Clear","",()=>{draft[k].clear();paint();});local.append(all,clear);
+   card.append(q,local,choices,footnote);
+   const entries=getOptions(k);
+   const filtered=()=>{const s=fold(q.value);return s?entries.filter(x=>x.folded.includes(s)):entries;};
+   const paint=()=>{
+    const matches=filtered();const first=matches.slice(0,160);choices.replaceChildren();all.disabled=!matches.length;clear.disabled=!draft[k].size;
+    for(const item of first){const l=el("label","ci-choice"),b=el("input"),name=el("bdi","",item.label);name.dir="auto";b.type="checkbox";b.checked=draft[k].has(item.v);
+     b.onchange=()=>{if(b.checked)draft[k].add(item.v);else draft[k].delete(item.v);update();};l.append(b,name);choices.append(l);}
+    if(!matches.length)choices.append(el("p","ci-scope-note","No matching options."));
+    update();
+    function update(){const n=draft[k].size;head.textContent=n?label+" ("+n+")":label;clear.disabled=!n;footnote.textContent=matches.length>first.length?"Showing "+first.length+" of "+matches.length+". Search to narrow the list.":matches.length+" options";count.textContent=filterCount(draft)+" selected";}
+   };
+   q.oninput=paint;paint();
+  }
+ }
  fab.onclick=()=>setMenu(popover.hidden);
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!popover.hidden){e.preventDefault();setMenu(false,true);}});
  document.addEventListener("click",e=>{if(!popover.hidden&&!fabWrap.contains(e.target))setMenu(false);});
  const fmt=[new Intl.NumberFormat("en",{maximumFractionDigits:2}),new Intl.NumberFormat("en",{maximumFractionDigits:2}),new Intl.NumberFormat("en",{minimumFractionDigits:2,maximumFractionDigits:3})];
- const key=()=>mode?.value==="rep"?"rep":"salesman";
- function refreshPeople(){people.replaceChildren(new Option("All representatives",""),...options(base,key()).map(([k,v])=>new Option(v,k)));}
- function refresh(){if(section.hidden)return;clearTimeout(timer);report=build(base,{role,year,personnel:key(),term:search.value,group:group.value,person:people.value});visible=flat(report.top);page=0;frame.scrollTop=0;draw();}
+ function refresh(){if(section.hidden)return;clearTimeout(timer);timer=null;const f={...chosen};if(!country)delete f.team;
+ report=build(base,{role,year,personnel:key(),term:search.value,filters:f});visible=flat(report.top);page=0;frame.scrollTop=0;draw();}
+ function exportExcel(){
+  if(timer)refresh();if(!report||!visible.length)return;
+  try{
+   const x=root.XLSX;if(!x?.utils||!x.writeFile)throw Error("Excel tools are unavailable. Refresh and try again.");
+   const ws=x.utils.aoa_to_sheet(excelRows(report,visible,active));
+   ws["!cols"]=[{wch:24},{wch:35},{wch:27},{wch:42},...Array.from({length:12},()=>({wch:17})),{wch:19}];
+   ws["!autofilter"]={ref:"A3:Q"+(visible.length+3)};
+   ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:3}},{s:{r:1,c:0},e:{r:1,c:3}}];
+   for(let r=0;r<visible.length+3;r++){if(r===2)continue;for(let c=4;c<17;c++){const cell=ws[x.utils.encode_cell({r,c})];if(cell?.t==="n")cell.z=r===0||active===2?"#,##0.00#;[Red]-#,##0.00#":"#,##0.##;[Red]-#,##0.##";}}
+   const filterRows=[["Filter","Selection"],["Year",year],["Representative type",report.mode==="salesman"?"Sales Rep":"Medical Rep"],["Measure",metricLabels[active]],["Search",search.value||"All"],["Exported rows",visible.length]];
+   for(const [k,label] of fields){
+    if(k==="team"&&!country){filterRows.push([label,"Not available for this role"]);continue;}
+    const found=getOptions(k).filter(o=>chosen[k].has(o.v));
+    if(found.length)for(const o of found)filterRows.push([label,o.label]);
+    else filterRows.push([label,"All"]);
+   }
+   const filtersSheet=x.utils.aoa_to_sheet(filterRows);filtersSheet["!cols"]=[{wch:24},{wch:50}];
+   const book=x.utils.book_new();x.utils.book_append_sheet(book,ws,"Customers by Item");x.utils.book_append_sheet(book,filtersSheet,"Filters");
+   x.writeFile(book,"Customers-by-Item-"+year+"-"+metricLabels[active]+".xlsx",{compression:true});exportMessage.textContent="Excel exported";
+  }catch(error){exportMessage.textContent=error?.message||"Export failed.";}
+ }
+
  const cols=Array.from({length:13},(_,i)=>i),val=(x,i)=>x==null?"—":fmt[i].format(Math.abs(x)<1e-8?0:x);
  function draw(){
   if(!report)return;
-  const selected=metricLabels[active];modeLabel.textContent=selected;
+  const selected=metricLabels[active];modeLabel.textContent=selected;excel.disabled=!visible.length;exportMessage.textContent="";filterFab.textContent=filterCount(chosen)?"Filters · "+filterCount(chosen):"Filters";
   const symbol=el("span","ci-fab-icon","≡");symbol.setAttribute("aria-hidden","true");
   fab.replaceChildren(symbol,el("span","","Measure: "+selected),el("span","ci-fab-chevron","▴"));
   const cardMetrics=[["Sales value",val(report.top.sums[2][12],2)],["Customers",fmt[0].format(report.customers)],["Items",fmt[0].format(report.items)]];
@@ -120,11 +199,11 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
   status.textContent=visible.length?("Rows "+fmt[0].format(page*pageSize+1)+"–"+fmt[0].format(Math.min(visible.length,(page+1)*pageSize))+" of "+fmt[0].format(visible.length)):"0 rows";
   prev.disabled=page===0;next.disabled=page+1>=max;
  }
- refreshPeople();yearInput.onchange=()=>changeYear(yearInput.value);
- if(mode)mode.onchange=()=>{refreshPeople();refresh();};for(const x of [group,people])x.onchange=refresh;
+ yearInput.onchange=()=>changeYear(yearInput.value);
+ if(mode)mode.onchange=()=>{chosen.person.clear();refresh();};
  search.oninput=()=>{clearTimeout(timer);timer=setTimeout(refresh,170);};
  section.addEventListener("customer-items-open",()=>{if(!report)refresh();});
  return section;
 }
-const api={build,flat,mount};if(typeof module!=="undefined")module.exports=api;else root.DadCustomerItems=api;
+const api={build,flat,excelRows,mount};if(typeof module!=="undefined")module.exports=api;else root.DadCustomerItems=api;
 })(globalThis);
