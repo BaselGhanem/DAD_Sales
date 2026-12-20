@@ -39,7 +39,7 @@ function build(rows,{role,year,personnel,term="",group="",person="",month="",fil
   add(top,r,m);let parent=top;
   [[g,g||"Unassigned group"],[item,item||"Unassigned item"],[who,who||"Unassigned"],[customer||name,name]].forEach(([k,label],depth)=>{
    if(!parent.children.has(k))parent.children.set(k,{...node(JSON.stringify([parent.key,k]),label,depth),sourceKey:k});
-   parent=parent.children.get(k);add(parent,r,m);
+   parent=parent.children.get(k);if(depth===3&&customer)parent.customerId=customer;add(parent,r,m);
   });
  }
  return {top,movements,customers:customers.size,items:items.size,reps:reps.size,mode};
@@ -48,10 +48,19 @@ function flat(top){
  const rows=[];
  const walk=(parent,path,keys)=>{for(const n of [...parent.children.values()].sort((a,b)=>collator.compare(a.label,b.label)||collator.compare(a.key,b.key))){
   const next=[...path,n.label];
-  if(n.depth===3)rows.push({labels:next,sums:n.sums,keys:[...keys,n.sourceKey]});
+  if(n.depth===3)rows.push({labels:next,sums:n.sums,keys:[...keys,n.sourceKey],customerId:n.customerId||""});
   else walk(n,next,[...keys,n.sourceKey]);
  }};
  walk(top,[],[]);return rows;
+}
+function summarizeVisible(report,visible){
+ const top=node("all","Grand total",-1),customers=new Set(),items=new Set();
+ for(const row of visible){
+  if(row.customerId)customers.add(row.customerId);
+  if(row.keys[1])items.add(JSON.stringify(row.keys.slice(0,2)));
+  row.sums.forEach((arr,m)=>arr.forEach((v,i)=>{if(v!==null)top.sums[m][i]=(top.sums[m][i]??0)+v;}));
+ }
+ return {...report,top,customers:customers.size,items:items.size};
 }
 const excelOrder=[0,1,2],excelLabels=["Units","Bonus","Value"];
 function excelRows(report,visible,year){
@@ -290,13 +299,7 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
   const [min,max]=ranges[active];
   visible=hasRange()?allRows.filter(r=>{const n=r.sums[active][12];return n!==null&&(min===null||n>=min)&&(max===null||n<=max);}):[...allRows];
   if(sort)visible.sort((a,b)=>{const {i,dir}=sort;if(i<4)return dir*collator.compare(a.labels[i],b.labels[i]);const x=a.sums[active][12],y=b.sums[active][12];return x===null?Number(y!==null):y===null?-1:dir*(x-y);});
-  shown=report;
-  if(hasRange()){
-   const top=node("all","Grand total",-1),customers=new Set(),items=new Set();
-   for(const row of visible){if(row.keys[3])customers.add(row.keys[3]);if(row.keys[1])items.add(JSON.stringify(row.keys.slice(0,2)));
-    row.sums.forEach((arr,m)=>arr.forEach((v,i)=>{if(v!==null)top.sums[m][i]=(top.sums[m][i]??0)+v;}));}
-   shown={...report,top,customers:customers.size,items:items.size};
-  }
+  shown=hasRange()?summarizeVisible(report,visible):report;
   frame.scrollTop=0;draw();
  }
  function exportExcel(){
@@ -418,5 +421,5 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  section.addEventListener("customer-items-open",()=>{if(!report)refresh();});
  return section;
 }
-const api={build,flat,excelRows,makeExcel,relatedOptions,mount};if(typeof module!=="undefined")module.exports=api;else root.DadCustomerItems=api;
+const api={build,flat,summarizeVisible,excelRows,makeExcel,relatedOptions,mount};if(typeof module!=="undefined")module.exports=api;else root.DadCustomerItems=api;
 })(globalThis);
