@@ -122,3 +122,15 @@
 
 #customerItems .ci-applied{flex-direction:column;flex-wrap:nowrap;align-items:flex-end;justify-content:flex-start}
 #customerItems .ci-chip-category{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;width:fit-content;max-width:100%;flex:none}
+
+/* Let each visible value and heading determine its own column width. */
+#customerItems .ci-table{table-layout:auto;width:max-content;min-width:0;max-width:none}
+#customerItems .ci-table col{width:auto!important}
+#customerItems .ci-table :is(th,td){padding:7px 6px}
+#customerItems .ci-table .ci-num{min-width:35px;white-space:nowrap;overflow:visible;text-overflow:clip}
+#customerItems .ci-table :is(.ci-subtotal-label,.ci-grand th){padding-inline-start:9px}
+#customerItems .ci-table .ci-dimension{max-width:22ch}
+#customerItems .ci-table .ci-dimension:nth-child(1){max-width:15ch}
+#customerItems .ci-table .ci-dimension:nth-child(2){max-width:25ch}
+#customerItems .ci-table .ci-dimension:nth-child(3){max-width:18ch}
+#customerItems .ci-table .ci-dimension:nth-child(4){max-width:28ch}

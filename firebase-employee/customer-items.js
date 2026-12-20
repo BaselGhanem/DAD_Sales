@@ -68,10 +68,34 @@ function excelRows(report,visible,year){
   ...visible.map(row=>[...row.labels,...excelOrder.flatMap(i=>numbers(row.sums[i]))])
  ];
 }
+const compactInt=new Intl.NumberFormat("en",{maximumFractionDigits:0});
+const compactUnits=new Intl.NumberFormat("en",{maximumFractionDigits:2});
+const compactValue=new Intl.NumberFormat("en",{minimumFractionDigits:2,maximumFractionDigits:3});
+function excelWidth(s){return [...String(s??"")].reduce((n,c)=>n+(/[MW@%]/.test(c)?1.16:/[il.,:؛،|]/.test(c)?.55:/[\u0600-\u06ff]/.test(c)?1.04:1),0);}
+function fittedColumns(data,filterData=false){
+ const size=filterData?2:43,min=filterData?[12,16]:[14,12,12,15,...Array(39).fill(7)];
+ const max=filterData?[24,78]:[27,38,28,44,...Array(39).fill(18)];
+ const widths=min.slice();
+ for(let r=filterData?1:2;r<data.length;r++){
+  for(let c=0;c<size;c++){
+   if(!filterData&&(r===4||r<5&&c<4))continue;
+   const v=data[r][c],f=typeof v==="number"?(!filterData&&r<4?compactInt:!filterData&&c>=30?compactValue:compactUnits).format(v):v;
+   const width=Math.ceil(excelWidth(f)+2.5+(r===(filterData?1:5)?2:0));
+   widths[c]=Math.max(widths[c],Math.min(max[c],width));
+  }
+ }
+ return widths.map(wch=>({wch}));
+}
 function makeExcel(x,report,visible,year,filters){
- const ws=x.utils.aoa_to_sheet(excelRows(report,visible,year)),fs=x.utils.aoa_to_sheet([["REPORT FILTERS",""],["Filter","Selection"],...filters]);
- ws["!cols"]=[{wch:22},{wch:32},{wch:26},{wch:40},...excelOrder.flatMap(()=>[...months.map(()=>({wch:15})),{wch:17}])];
- ws["!rows"]=[{hpt:33},{hpt:22},{hpt:22},{hpt:21},{hpt:23},{hpt:22}];
+ const matrix=excelRows(report,visible,year),criteria=[["REPORT FILTERS",""],["Filter","Selection"],...filters];
+ const ws=x.utils.aoa_to_sheet(matrix),fs=x.utils.aoa_to_sheet(criteria);
+ ws["!cols"]=fittedColumns(matrix);
+ ws["!rows"]=[{hpt:31},{hpt:20},{hpt:20},{hpt:19},{hpt:21},{hpt:21}];
+ for(let r=6;r<matrix.length;r++){
+  let lines=1;
+  for(let c=0;c<4;c++)lines=Math.max(lines,Math.ceil(excelWidth(matrix[r][c])/(ws["!cols"][c].wch-2)));
+  if(lines>1)ws["!rows"][r]={hpt:Math.min(90,lines*14.5+3)};
+ }
  ws["!merges"]=[[0,0,42],[1,0,42],[2,0,3],[3,0,3],[4,0,3],[4,4,16],[4,17,29],[4,30,42]].map(([r,a,b])=>({s:{r,c:a},e:{r,c:b}}));
  // Above the Excel filter row, keep the subtotals responsive to any additional Excel filtering.
  const last=visible.length+6;
@@ -80,7 +104,7 @@ function makeExcel(x,report,visible,year,filters){
   for(const [row,col] of [[3,value],[4,actual]]){const addr=actual+row;const v=ws[addr]?.v??0;ws[addr]={t:"n",v,f:"SUBTOTAL(109,"+col+"7:"+col+last+")"};}
  }
  ws["!autofilter"]={ref:"A6:AQ"+last};
- fs["!cols"]=[{wch:30},{wch:70}];fs["!rows"]=[{hpt:30},{hpt:21}];fs["!merges"]=[{s:{r:0,c:0},e:{r:0,c:1}}];
+ fs["!cols"]=fittedColumns(criteria,true);fs["!rows"]=[{hpt:30},{hpt:21}];fs["!merges"]=[{s:{r:0,c:0},e:{r:0,c:1}}];
  const book=x.utils.book_new();x.utils.book_append_sheet(book,ws,"Customers by Item");x.utils.book_append_sheet(book,fs,"Filters");
  const bytes=x.write(book,{bookType:"xlsx",type:"array"});
  const textEncoder=new TextEncoder(),textDecoder=new TextDecoder();
@@ -92,12 +116,12 @@ function makeExcel(x,report,visible,year,filters){
  const font=(c,size=10,bold=false)=>'<font>'+(bold?"<b/>":"")+'<sz val="'+size+'"/><color rgb="FF'+c+'"/><name val="Calibri"/></font>';
  const fonts=[font("172E3A"),font("FFFFFF",19,true),font("234B54",11,true),font("FFFFFF",11,true),font("123C43",10,true),font("123C43",10),font("004D47",10,true)].join("");
  const spec=[
-  [0,0,0,"left"],[1,3,0,"left"],[2,4,0,"left"],[4,5,0,"left"],[6,5,165,"right"],[4,6,0,"left"],[4,6,164,"right"],[4,6,165,"right"],
+  [0,0,0,"left"],[1,3,0,"left"],[2,4,0,"left"],[4,5,0,"left"],[6,5,166,"right"],[4,6,0,"left"],[4,6,166,"right"],[4,6,166,"right"],
   [3,3,0,"left"],[3,7,0,"center"],[3,8,0,"center"],[3,9,0,"center"],[4,10,0,"center"],[4,11,0,"center"],[6,12,0,"center"],
   [0,2,0,"left"],[0,13,0,"left"],[5,2,164,"right"],[5,13,164,"right"],[5,2,165,"right"],[5,13,165,"right"],[6,14,164,"right"],[6,14,165,"right"]
  ];
- const formats=spec.map(([fontId,fillId,numFmtId,align])=>'<xf numFmtId="'+numFmtId+'" fontId="'+fontId+'" fillId="'+fillId+'" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="'+align+'" vertical="center"/></xf>').join("");
- const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.##;[Red]-#,##0.##"/><numFmt numFmtId="165" formatCode="#,##0.00#;[Red]-#,##0.00#"/></numFmts><fonts count="7">'+fonts+'</fonts><fills count="'+(colors.length+2)+'"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fills+'</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+spec.length+'">'+formats+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/></styleSheet>';
+ const formats=spec.map(([fontId,fillId,numFmtId,align],index)=>'<xf numFmtId="'+numFmtId+'" fontId="'+fontId+'" fillId="'+fillId+'" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="'+align+'" vertical="center"'+([15,16].includes(index)?' wrapText="1"':'')+'/></xf>').join("");
+ const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.##;[Red]-#,##0.##"/><numFmt numFmtId="165" formatCode="#,##0.00#;[Red]-#,##0.00#"/><numFmt numFmtId="166" formatCode="###,###"/></numFmts><fonts count="7">'+fonts+'</fonts><fills count="'+(colors.length+2)+'"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fills+'</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+spec.length+'">'+formats+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/></styleSheet>';
  const measures=c=>c<17?0:c<30?1:2;
  function cellStyle(c,r,summary){
   if(summary)return r===1?1:r===2?8:r%2===0?16:15;
