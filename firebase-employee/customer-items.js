@@ -104,7 +104,9 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  l.append(radio,el("span","",metricLabels[i]));fs.append(l);}
  popover.append(fs);
  const filterFab=btn("Filters","ci-fab ci-filter-fab",()=>{setMenu(false);openFilters();});filterFab.setAttribute("aria-haspopup","dialog");
- const fly=el("div","ci-fab-buttons");fly.append(filterFab,fab);fabWrap.append(popover,fly);section.append(fabWrap);
+ const fly=el("div","ci-fab-buttons"),applied=el("div","ci-applied");applied.hidden=true;
+ applied.setAttribute("role","group");applied.setAttribute("aria-label","Applied filters");
+ fly.append(filterFab,fab);fabWrap.append(applied,popover,fly);section.append(fabWrap);
  const sheet=el("dialog","ci-filter-sheet");sheet.setAttribute("aria-labelledby","ci-filter-title");
  const sheetHeader=el("div","ci-filter-head"),titles=el("div"),title=el("h3","","Filter report");title.id="ci-filter-title";
  titles.append(el("div","ci-filter-kicker","CUSTOMERS BY ITEM"),title,el("p","","Select multiple options. Filters work together."));
@@ -166,9 +168,32 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  }
 
  const cols=Array.from({length:13},(_,i)=>i),val=(x,i)=>x==null?"—":fmt[i].format(Math.abs(x)<1e-8?0:x);
+ function renderApplied(){
+  const total=filterCount(chosen),list=[];
+  applied.hidden=!total;
+  if(!total){applied.replaceChildren();return;}
+  for(const [k,label] of fields){
+   if(!chosen[k].size||list.length>=36)continue;
+   for(const item of getOptions(k)){
+    if(!chosen[k].has(item.v))continue;
+    if(list.length>=36)break;
+    const text=label+": "+item.label;
+    const chip=btn("","ci-applied-chip",()=>{
+     const i=[...applied.children].indexOf(chip),top=applied.scrollTop;
+     chosen[k].delete(item.v);refresh();applied.scrollTop=top;
+     (applied.children[Math.min(i,applied.children.length-1)]||filterFab).focus({preventScroll:true});
+    });
+    const word=el("bdi","",text),x=el("span","ci-chip-x","×");word.dir="auto";x.setAttribute("aria-hidden","true");
+    chip.title=text;chip.setAttribute("aria-label","Remove "+text);
+    chip.append(word,x);list.push(chip);
+   }
+  }
+  if(total>list.length)list.push(btn("+"+(total-list.length)+" more","ci-applied-chip ci-chip-more",()=>{setMenu(false);openFilters();}));
+  applied.replaceChildren(...list);
+ }
  function draw(){
   if(!report)return;
-  const selected=metricLabels[active];modeLabel.textContent=selected;excel.disabled=!visible.length;exportMessage.textContent="";filterFab.textContent=filterCount(chosen)?"Filters · "+filterCount(chosen):"Filters";
+  const selected=metricLabels[active];modeLabel.textContent=selected;excel.disabled=!visible.length;exportMessage.textContent="";filterFab.textContent=filterCount(chosen)?"Filters · "+filterCount(chosen):"Filters";renderApplied();
   const symbol=el("span","ci-fab-icon","≡");symbol.setAttribute("aria-hidden","true");
   fab.replaceChildren(symbol,el("span","","Measure: "+selected),el("span","ci-fab-chevron","▴"));
   const cardMetrics=[["Sales value",val(report.top.sums[2][12],2)],["Customers",fmt[0].format(report.customers)],["Items",fmt[0].format(report.items)]];

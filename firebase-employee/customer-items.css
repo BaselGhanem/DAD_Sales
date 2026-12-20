@@ -94,3 +94,11 @@
 #customerItems .ci-facet-count,#customerItems .ci-scope-note{font-size:11px;color:#46616d}
 @media(max-width:720px){#customerItems .ci-facets{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:440px){#customerItems .ci-facets{grid-template-columns:1fr}#customerItems .ci-facet input[type=search]{font-size:16px}}
+
+#customerItems .ci-applied[hidden]{display:none!important}
+#customerItems .ci-applied{display:flex;justify-content:flex-end;align-content:flex-start;flex-wrap:wrap;gap:5px;width:max-content;max-width:min(500px,calc(100vw - 28px));max-height:min(126px,24vh);overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid #d3e8e8;border-radius:14px;background:#fff;box-shadow:0 8px 22px #13384921;scrollbar-width:thin}
+#customerItems .ci-applied-chip{display:inline-flex;align-items:center;max-width:100%;min-height:34px;gap:9px;padding:6px 9px;border-radius:9px;background:#ebf7f5;border:1px solid #cce7e3;color:#194b51;font-size:12px;font-weight:800;text-align:start}
+#customerItems .ci-applied-chip:hover{background:#d9f0eb;color:#034f48;border-color:#abdbd0}
+#customerItems .ci-applied-chip bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#customerItems .ci-chip-x{color:#236568;font-size:16px;line-height:1;flex:none}
+#customerItems .ci-chip-more{color:#006b60;background:#fff}
