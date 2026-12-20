@@ -11,6 +11,17 @@ function add(n,r,m){metrics.forEach(([key],i)=>{let v=r[key];if(typeof v!=="numb
 const fields=[["person","Representative"],["group","Product group"],["item","Item"],["team","Team"],["customer","Customer"]];
 const dimension=(r,k,mode)=>clean(r[k==="person"?mode:k]);
 function matches(r,k,mode,selected){return !selected||!selected.size||selected.has(dimension(r,k,mode));}
+function relatedOptions(rows,mode,filters,fieldsUsed){
+ const out=Object.fromEntries(fieldsUsed.map(k=>[k,new Set()]));
+ const enabled=fieldsUsed.filter(k=>filters[k]?.size);
+ for(const row of rows){
+  let mismatch=null,count=0;
+  for(const k of enabled)if(!filters[k].has(dimension(row,k,mode))){if(++count>1)break;mismatch=k;}
+  if(count===0)for(const k of fieldsUsed)out[k].add(dimension(row,k,mode));
+  else if(count===1)out[mismatch].add(dimension(row,mismatch,mode));
+ }
+ return out;
+}
 function build(rows,{role,year,personnel,term="",group="",person="",month="",filters={}}) {
  if(!["country-manager","commercial-manager"].includes(role)) throw new Error("Unauthorized report role");
  const mode=role==="commercial-manager"||personnel==="salesman"?"salesman":"rep";
@@ -148,7 +159,13 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  const optionSets=new Map();
  const getOptions=k=>{const id=k==="person"?k+":"+key():k;if(!optionSets.has(id))optionSets.set(id,options(k,key()));return optionSets.get(id);};
 
- const wrap=el("label","ci-field ci-search"),search=el("input");search.type="search";search.placeholder="Item, customer, rep or code";wrap.append(el("span","","Search"),search);toolbar.append(wrap);section.append(toolbar);
+ function searchToggle(label,input){
+  const b=btn("","ci-search-icon");b.setAttribute("aria-label","Search "+label.toLowerCase());b.title="Search "+label.toLowerCase();b.setAttribute("aria-expanded","false");
+  b.onclick=()=>{const show=input.hidden;input.hidden=!show;b.setAttribute("aria-expanded",String(show));if(show)input.focus();else b.focus();};
+  input.hidden=true;return b;
+ }
+ const wrap=el("div","ci-field ci-search"),search=el("input");search.type="search";search.placeholder="Item, customer, rep or code";search.setAttribute("aria-label","Search report");
+ const globalSearch=searchToggle("report",search);wrap.append(globalSearch,search);toolbar.append(wrap);section.append(toolbar);
  const cards=el("div","ci-cards");section.append(cards);
  const panel=el("div","ci-panel"),tools=el("div","ci-tools");
  const frame=el("div","ci-frame");frame.tabIndex=0;frame.setAttribute("aria-label","Customer sales table, scroll horizontally for all months");frame.setAttribute("role","region");
@@ -175,35 +192,55 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  fly.append(filterFab,fab);fabWrap.append(applied,popover,fly);section.append(fabWrap);
  const sheet=el("dialog","ci-filter-sheet");sheet.setAttribute("aria-labelledby","ci-filter-title");
  const sheetHeader=el("div","ci-filter-head"),titles=el("div"),title=el("h3","","Filter report");title.id="ci-filter-title";
- titles.append(el("div","ci-filter-kicker","CUSTOMERS BY ITEM"),title,el("p","","Select multiple options. Filters work together."));
+ titles.append(el("div","ci-filter-kicker","CUSTOMERS BY ITEM"),title,el("p","","Pick several options per filter. Other lists update with each selection."));
  const close=btn("Close","ci-filter-close",()=>sheet.close());sheetHeader.append(titles,close);
- const facets=el("div","ci-facets"),sheetFoot=el("div","ci-filter-foot"),count=el("span"),reset=btn("Clear all","",()=>{for(const k of Object.keys(draft))draft[k].clear();renderFilters();}),apply=btn("Apply filters","ci-apply",()=>{for(const [k] of fields)chosen[k]=new Set(draft[k]);sheet.close();refresh();});
+ const facets=el("div","ci-facets"),sheetFoot=el("div","ci-filter-foot"),count=el("span"),reset=btn("Clear all","",()=>{for(const k of Object.keys(draft))draft[k].clear();repaintFilters();}),apply=btn("Apply filters","ci-apply",()=>{for(const [k] of fields)chosen[k]=new Set(draft[k]);sheet.close();refresh();});
  sheetFoot.append(count,reset,apply);sheet.append(sheetHeader,facets,sheetFoot);section.append(sheet);
  let draft={};
  const filterCount=obj=>Object.values(obj).reduce((n,s)=>n+s.size,0);
  function openFilters(){draft=Object.fromEntries(fields.map(([k])=>[k,new Set(chosen[k])]));renderFilters();sheet.showModal();}
  sheet.addEventListener("close",()=>filterFab.focus());
+ let facetPaints=[],related={};
+ const facetGroups=[["Sales coverage",["person","team"]],["Products",["group","item"]],["Customers",["customer"]]];
+ function repaintFilters(focusKey=null,focusValue=null){
+  related=relatedOptions(base,key(),draft,country?["person","team","group","item","customer"]:["person","group","item","customer"]);
+  facetPaints.forEach(p=>p(focusKey,focusValue));
+  count.textContent=filterCount(draft)+" selected";
+ }
  function renderFilters(){
-  facets.replaceChildren();
-  for(const [k,label] of fields){
-   const card=el("section","ci-facet"),head=el("h4","",label);card.append(head);facets.append(card);
-   if(k==="team"&&!country){card.append(el("p","ci-scope-note","Team is only available to Country Manager."));continue;}
-   const q=el("input");q.type="search";q.placeholder="Find "+label.toLowerCase();q.setAttribute("aria-label",q.placeholder);
-   const choices=el("div","ci-facet-options"),footnote=el("small","ci-facet-count");
-   const local=el("div","ci-facet-actions"),all=btn("Select matches","",()=>{for(const x of filtered())draft[k].add(x.v);paint();}),clear=btn("Clear","",()=>{draft[k].clear();paint();});local.append(all,clear);
-   card.append(q,local,choices,footnote);
-   const entries=getOptions(k);
-   const filtered=()=>{const s=fold(q.value);return s?entries.filter(x=>x.folded.includes(s)):entries;};
-   const paint=()=>{
-    const matches=filtered();const first=matches.slice(0,160);choices.replaceChildren();all.disabled=!matches.length;clear.disabled=!draft[k].size;
-    for(const item of first){const l=el("label","ci-choice"),b=el("input"),name=el("bdi","",item.label);name.dir="auto";b.type="checkbox";b.checked=draft[k].has(item.v);
-     b.onchange=()=>{if(b.checked)draft[k].add(item.v);else draft[k].delete(item.v);update();};l.append(b,name);choices.append(l);}
-    if(!matches.length)choices.append(el("p","ci-scope-note","No matching options."));
-    update();
-    function update(){const n=draft[k].size;head.textContent=n?label+" ("+n+")":label;clear.disabled=!n;footnote.textContent=matches.length>first.length?"Showing "+first.length+" of "+matches.length+". Search to narrow the list.":matches.length+" options";count.textContent=filterCount(draft)+" selected";}
-   };
-   q.oninput=paint;paint();
+  facets.replaceChildren();facetPaints=[];
+  for(const [group,keys] of facetGroups){
+   const groupSection=el("section","ci-facet-group"),groupTitle=el("h4","ci-facet-group-title",group),grid=el("div","ci-facet-grid");
+   groupSection.append(groupTitle,grid);facets.append(groupSection);
+   for(const k of keys){
+    const label=fields.find(e=>e[0]===k)[1],card=el("section","ci-facet"),bar=el("div","ci-facet-bar"),head=el("h5","",label);bar.append(head);card.append(bar);grid.append(card);
+    if(k==="team"&&!country){card.append(el("p","ci-scope-note","Team is only available to Country Manager."));continue;}
+    const q=el("input");q.type="search";q.placeholder="Find "+label.toLowerCase();q.setAttribute("aria-label",q.placeholder);bar.append(searchToggle(label,q));
+    const choices=el("div","ci-facet-options"),footnote=el("small","ci-facet-count");
+    const local=el("div","ci-facet-actions"),all=btn("Select matches","",()=>{for(const x of filtered().filter(o=>related[k].has(o.v)))draft[k].add(x.v);repaintFilters();}),clear=btn("Clear","",()=>{draft[k].clear();repaintFilters();});local.append(all,clear);
+    card.append(q,local,choices,footnote);
+    const entries=getOptions(k);
+    function filtered(){const s=fold(q.value);return entries.filter(x=>(related[k].has(x.v)||draft[k].has(x.v))&&(!s||x.folded.includes(s)));}
+    function paint(focusKey,focusValue){
+     const matches=filtered(),scroll=choices.scrollTop;
+     const pinned=matches.filter(o=>draft[k].has(o.v)),first=[...pinned,...matches.filter(o=>!draft[k].has(o.v))].slice(0,160);
+     choices.replaceChildren();all.disabled=!matches.some(o=>related[k].has(o.v));clear.disabled=!draft[k].size;let focus=null;
+     for(const item of first){
+      const l=el("label","ci-choice"),b=el("input"),name=el("bdi","",item.label);name.dir="auto";b.type="checkbox";b.checked=draft[k].has(item.v);
+      if(!related[k].has(item.v))l.append(el("small","ci-conflict","No matches with other filters"));
+      b.onchange=()=>{if(b.checked)draft[k].add(item.v);else draft[k].delete(item.v);repaintFilters(k,item.v);};l.prepend(b,name);choices.append(l);
+      if(k===focusKey&&item.v===focusValue)focus=b;
+     }
+     if(!matches.length)choices.append(el("p","ci-scope-note","No matching options."));
+     choices.scrollTop=scroll;
+     if(k===focusKey)(focus||q.parentElement.querySelector(".ci-search-icon"))?.focus({preventScroll:true});
+     const n=draft[k].size;head.textContent=n?label+" ("+n+")":label;
+     footnote.textContent=matches.length>first.length?"Showing "+first.length+" of "+matches.length+". Use search to narrow the list.":matches.length+" options";
+    }
+    q.oninput=()=>paint();facetPaints.push(paint);
+   }
   }
+  repaintFilters();
  }
  fab.onclick=()=>setMenu(popover.hidden);
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!popover.hidden){e.preventDefault();setMenu(false,true);}});
@@ -228,27 +265,29 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
 
  const cols=Array.from({length:13},(_,i)=>i),val=(x,i)=>x==null?"—":fmt[i].format(Math.abs(x)<1e-8?0:x);
  function renderApplied(){
-  const total=filterCount(chosen),list=[];
+  const total=filterCount(chosen),list=[],groups=[];
   applied.hidden=!total;
   if(!total){applied.replaceChildren();return;}
   for(const [k,label] of fields){
    if(!chosen[k].size||list.length>=36)continue;
+   const category=el("div","ci-chip-category");category.setAttribute("role","group");category.setAttribute("aria-label",label);
    for(const item of getOptions(k)){
     if(!chosen[k].has(item.v))continue;
     if(list.length>=36)break;
     const text=label+": "+item.label;
     const chip=btn("","ci-applied-chip",()=>{
-     const i=[...applied.children].indexOf(chip),top=applied.scrollTop;
+     const i=list.indexOf(chip),top=applied.scrollTop;
      chosen[k].delete(item.v);refresh();applied.scrollTop=top;
-     (applied.children[Math.min(i,applied.children.length-1)]||filterFab).focus({preventScroll:true});
+     const next=[...applied.querySelectorAll("button")];(next[Math.min(i,next.length-1)]||filterFab).focus({preventScroll:true});
     });
     const word=el("bdi","",text),x=el("span","ci-chip-x","×");word.dir="auto";x.setAttribute("aria-hidden","true");
     chip.title=text;chip.setAttribute("aria-label","Remove "+text);
-    chip.append(word,x);list.push(chip);
+    chip.append(word,x);list.push(chip);category.append(chip);
    }
+   if(category.children.length)groups.push(category);
   }
-  if(total>list.length)list.push(btn("+"+(total-list.length)+" more","ci-applied-chip ci-chip-more",()=>{setMenu(false);openFilters();}));
-  applied.replaceChildren(...list);
+  if(total>list.length)groups.push(btn("+"+(total-list.length)+" more","ci-applied-chip ci-chip-more",()=>{setMenu(false);openFilters();}));
+  applied.replaceChildren(...groups);
  }
  function draw(){
   if(!report)return;
@@ -285,9 +324,9 @@ function mount({user,rows,year,latest,uploadLabel,salesmanAvailable,availableYea
  }
  yearInput.onchange=()=>changeYear(yearInput.value);
  if(mode)mode.onchange=()=>{chosen.person.clear();refresh();};
- search.oninput=()=>{clearTimeout(timer);timer=setTimeout(refresh,170);};
+ search.oninput=()=>{globalSearch.classList.toggle("ci-search-active",!!search.value.trim());clearTimeout(timer);timer=setTimeout(refresh,170);};
  section.addEventListener("customer-items-open",()=>{if(!report)refresh();});
  return section;
 }
-const api={build,flat,excelRows,makeExcel,mount};if(typeof module!=="undefined")module.exports=api;else root.DadCustomerItems=api;
+const api={build,flat,excelRows,makeExcel,relatedOptions,mount};if(typeof module!=="undefined")module.exports=api;else root.DadCustomerItems=api;
 })(globalThis);

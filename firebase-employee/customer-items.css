@@ -102,3 +102,23 @@
 #customerItems .ci-applied-chip bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #customerItems .ci-chip-x{color:#236568;font-size:16px;line-height:1;flex:none}
 #customerItems .ci-chip-more{color:#006b60;background:#fff}
+
+#customerItems .ci-applied{width:auto;max-width:min(550px,calc(100vw - 28px));padding:2px;gap:6px;background:transparent;box-shadow:none;border:0;border-radius:0;justify-content:flex-end}
+#customerItems .ci-applied-chip{width:fit-content;flex:0 1 auto;box-shadow:0 3px 10px #123c4526;background:#f1fbf8;border-color:#acd9d0;padding:7px 9px}
+#customerItems .ci-facets{display:flex;flex-direction:column;gap:12px}
+#customerItems .ci-facet-group{display:grid;gap:7px;padding:10px;background:#eaf5f3;border-radius:13px;border:1px solid #d5e7e5}
+#customerItems .ci-facet-group-title{color:#075f56;font-size:12px;text-transform:uppercase;letter-spacing:.07em;margin:0 2px}
+#customerItems .ci-facet-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:9px}
+#customerItems .ci-facet-bar{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-bottom:5px}
+#customerItems .ci-facet-bar h5{font-size:14px;margin:0;font-weight:800}
+#customerItems .ci-search-icon{display:inline-grid;place-items:center;position:relative;width:40px;height:38px;border:1px solid #c4e0da;border-radius:9px;background:#eff8f7;color:#006b60;flex:none;padding:0;justify-self:end}
+#customerItems .ci-search-icon::before{content:"";width:11px;height:11px;border:2px solid currentColor;border-radius:50%;transform:translate(-1px,-2px)}
+#customerItems .ci-search-icon::after{content:"";position:absolute;width:7px;height:2px;transform:translate(6px,5px) rotate(45deg);border-radius:2px;background:currentColor}
+#customerItems .ci-search-icon:is([aria-expanded=true],.ci-search-active){background:#cceee7;border-color:#91cdc1}
+#customerItems :is(.ci-search,.ci-facet) input[hidden]{display:none!important}
+#customerItems .ci-search{display:flex;align-items:end;gap:7px;flex-direction:row-reverse}
+#customerItems .ci-search input{flex:1}
+#customerItems .ci-conflict{color:#895313;font-weight:700;margin-left:auto;font-size:10px}
+
+#customerItems .ci-applied{flex-direction:column;flex-wrap:nowrap;align-items:flex-end;justify-content:flex-start}
+#customerItems .ci-chip-category{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;width:fit-content;max-width:100%;flex:none}
