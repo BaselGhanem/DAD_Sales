@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>DAD Sales | Forecast Review</title><link rel="stylesheet" href="./forecast.css"></head>
+<body><main><header><p class="eyebrow">DAD SALES / PLANNING</p><h1>Monthly unit forecast</h1><p>Review each employee’s sheet against the published sales archive before release.</p><a href="./">Back to Admin Center</a></header>
+<p id="status" role="status">Checking administrator access…</p>
+<form id="settings" hidden><label>Forecast month <input id="month" type="month" required></label><label>Employee <select required id="employee"></select></label><button>Prepare sheet</button></form>
+<section id="result" hidden aria-label="Forecast preview">
+ <div class="bar"><div><h2 id="heading">Forecast sheet</h2><p id="summary"></p></div><label>Find pharmacy or product <input type="search" id="search" placeholder="Search by name or code"></label></div>
+ <p class="note">Zero means no sales credited to this employee. A dash means the period is unavailable. This admin preview does not save forecasts.</p>
+ <div class="table" tabindex="0" aria-label="Forecast quantities"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+ <div class="pager"><button type="button" id="prev">Previous</button><span id="range"></span><button type="button" id="next">Next</button></div>
+</section></main><script type="module" src="./forecast-review.js"></script></body></html>

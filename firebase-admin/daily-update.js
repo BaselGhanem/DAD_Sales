@@ -77,6 +77,33 @@ async function readSavedSales({db,year:y,assertAdmin,status,allowStaged=false}){
  const masterPlan={year:y,columns:m.columns,rows:m.rows,totalValue:m.totalValue,totalUnits:m.totalUnits,base:m.revision,days:m.days,changes:[],unchanged:dates.length,bytes:0,writes:0,sourceBytes:m.sourceBytes??0,savedRelease:rev(rs)};
  return {masterPlan,parsed:{year:y,columns:m.columns,map:new Map(result.map(([date,rows])=>[date,rows]))},reads:2+result.reduce((n,[,,chunks])=>n+chunks,0)};
 }
+// Admin-only, read-only preparation. Keep raw seller labels before the separate reporting redistribution.
+export async function analyzePublishedForecast({db,month,viewerUid,itemAssignments=[],sharedTerritories=[],assertAdmin,status=()=>{}}){
+ assertAdmin();
+ if(!/^20\d{2}-(0[1-9]|1[012])$/.test(month))fail("Choose a valid forecast month.");
+ const year=+month.slice(0,4),years=[year,year-1,year-2].map(String);
+ const [current,ps,rs]=await Promise.all([getTerritoryPointer(db),getDocsFromServer(collection(db,"users")),parallel(years,3,y=>getDocFromServer(release(db,y)))]);
+ if(!current||+current.year>year)fail("No verified current territory map is available for this month.");
+ const profiles=ps.docs.map(validate),viewer=profiles.find(x=>x.uid===viewerUid&&x.active===true);
+ if(!viewer)fail("Choose an active employee.");
+ const available=years.filter((_,i)=>rs[i].exists());
+ if(!available.includes(current.year))fail("The territory source year is not in the planning window.");
+ const rawRows=[],publication={};
+ for(const y of available){
+  const saved=await readSavedSales({db,year:y,assertAdmin,status});
+  if(saved.masterPlan.savedRelease!==rev(rs[years.indexOf(y)]))fail("Published sales changed. Try again.");
+  const dates=[...saved.parsed.map.keys()].sort(),first=dates[0],last=dates.at(-1);
+  publication[y]={published:true,from:first,through:last,completeYear:first===y+"-01-01"&&last===y+"-12-31"};
+  for(const rows of saved.parsed.map.values())for(const encoded of rows)rawRows.push(JSON.parse(encoded));
+ }
+ assertAdmin();
+ // An ownership or role change while loading invalidates the prepared view.
+ const [latest,latestProfile,...latestReleases]=await Promise.all([getTerritoryPointer(db),getDocFromServer(profile(db,viewerUid)),...years.map(y=>getDocFromServer(release(db,y)))]);
+ if(latest?.revision!==current.revision||guard(validate(latestProfile))!==guard(viewer)||latestReleases.some((snap,i)=>rev(snap)!==rev(rs[i])))fail("Forecast data or access changed. Try again.");
+ const {projectForecastSheet}=await import("../forecast/coverage.mjs?v=1");
+ return projectForecastSheet({viewer,profiles,territoryEntries:current.entries,rawRows,coverageYear:current.year,month,publication,itemAssignments,sharedTerritories});
+}
+
 // Keep ordered [territory, owner] pairs in memory for hashing/lookup only.
 function territoryDocument(ownership){
  const {entries,...fields}=ownership;

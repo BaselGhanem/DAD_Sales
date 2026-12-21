@@ -32,6 +32,7 @@ async function mirror(from,to,preview=false){
  }
 }
 await mirror("firebase-admin","center");
+await mirror("forecast","forecast");
 await mirror("firebase-preview","firebase-preview",true);
 // The preview uses these reviewed UI libraries and icons. Never copy the repo
 // root, data/, or any target values or account files into Hosting.

@@ -46,6 +46,9 @@ export function forecastColumns(month, publication = {}) {
  return result;
 }
 
+// Bucket and area are part of the historical join, even if code, team and item coincide.
+const historyKey=(row,label)=>key(positionKey(row),norm(row.area),specialForecastBucket(label));
+
 export function buildForecast({viewer, month, assignments, sales, publication, values = {}}) {
  if(!Array.isArray(assignments)||!Array.isArray(sales)) throw new Error("Forecast sources unavailable.");
  const columns = forecastColumns(month, publication);
@@ -55,9 +58,9 @@ export function buildForecast({viewer, month, assignments, sales, publication, v
   if (!canUseAssignment(viewer, a)) continue;
   const bucket = specialForecastBucket(a.ownerLabel);
   if (!text(a.assignmentId) || !text(a.customerName)) throw new Error("Invalid forecast assignment.");
-  const position = positionKey(a);
+  const position = historyKey(a,a.ownerLabel);
   // Exactly one owner within a customer/item/team position. Reject ambiguity rather than duplicate units.
-  if (byPosition.has(position) || rows.has(a.assignmentId)) throw new Error("Duplicate forecast assignment. Verify the coverage file.");
+  if (byPosition.has(position) || rows.has(a.assignmentId)) throw new Error("Duplicate forecast assignment. Verify the coverage source.");
   const historical = Object.fromEntries(columns.map(c=>[c.id,c.available?0:null]));
   const id = a.assignmentId;
   rows.set(id,{id,customer:text(a.customer),customerName:text(a.customerName),item:text(a.item),area:text(a.area),team:text(a.team),bucket,historical,forecast:owns(values,id)?parseForecastQuantity(values[id]):null});
@@ -68,7 +71,10 @@ export function buildForecast({viewer, month, assignments, sales, publication, v
   if (sale?.scopeFlag !== undefined && ![1,3].includes(sale.scopeFlag)) continue;
   if (!datePattern.test(sale?.date) || typeof sale.units !== "number" || !Number.isFinite(sale.units)) throw new Error("Invalid published sales data.");
   if (!text(sale.customer) || !text(sale.team) || !text(sale.item)) continue;
-  const id = byPosition.get(positionKey(sale));
+  // Raw seller checks also prevent redistribution or comparison rows contributing to the wrong sheet.
+  if(viewer.role==="rep"&&sale.repUid!==viewer.uid) continue;
+  if(viewer.role==="supervisor"&&(!specialForecastBucket(sale.rep)||sale.supervisorUid!==viewer.uid)) continue;
+  const id = byPosition.get(historyKey(sale,sale.rep));
   if (!id) continue;
   const row = rows.get(id);
   for(const period of [sale.date.slice(0,7),sale.date.slice(0,4)]) if(active.has(period)) row.historical[period] += sale.units;
